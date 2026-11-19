@@ -4,7 +4,7 @@
     Starts Resolute's unattended plan run (the campaign) in Claude Code or Google Antigravity, with its goal set.
 
 .DESCRIPTION
-    The Desktop shortcuts "Resolute Claude campaign" (-Runner claude, the default) and "Resolute Carbon campaign"
+    The Desktop shortcuts "Resolute Claude campaign" (-Runner claude, the default) and "Resolute Gemini campaign"
     (-Runner agy, Google Antigravity on Gemini 4 Neon at medium effort) run this file. It checks the machine and the tree, takes
     the run through the run guard's one admission, and starts one interactive session with permission prompts off
     and the session goal below. Setting the goal starts the work: the goal's text is the first directive, and the
@@ -82,7 +82,7 @@ $tokenVault = 'Conclave'
 $tokenItem = 'Claude Code OAuth token (1 year, setup-token)'
 $lowMemoryMb = 3000
 $runnerName = @{ claude = 'Claude Code'; agy = 'Google Antigravity (Gemini 4 Neon)' }[$Runner]
-$windowTitle = @{ claude = 'Resolute Claude campaign'; agy = 'Resolute Carbon campaign' }[$Runner]
+$windowTitle = @{ claude = 'Resolute Claude campaign'; agy = 'Resolute Gemini campaign' }[$Runner]
 
 if ($InstallShortcut) {
     # Every path comes from where this clone, PowerShell and the Desktop are on this machine; none is written here.
@@ -99,7 +99,7 @@ if ($InstallShortcut) {
     $shortcuts = @(
         @{ Runner = 'claude'; Name = 'Resolute Claude campaign'; Icon = 'resolute-campaign-claude.ico'; Fill = '#D97757'; Mark = 'claude.svg'
            Description = 'Start the unattended Resolute campaign in Claude Code' },
-        @{ Runner = 'agy'; Name = 'Resolute Carbon campaign'; Icon = 'resolute-campaign-carbon.ico'; Fill = '#4C8DF6'; Mark = 'gemini.svg'
+        @{ Runner = 'agy'; Name = 'Resolute Gemini campaign'; Icon = 'resolute-campaign-carbon.ico'; Fill = '#4C8DF6'; Mark = 'gemini.svg'
            Description = 'Start the unattended Resolute campaign in Google Antigravity on Gemini 4 Neon (medium effort)' }
     )
     foreach ($s in $shortcuts) {
