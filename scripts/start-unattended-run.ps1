@@ -1,11 +1,11 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
     Starts Resolute's unattended plan run (the campaign) in Claude Code or Google Antigravity, with its goal set.
 
 .DESCRIPTION
     The Desktop shortcuts "Resolute Claude campaign" (-Runner claude, the default) and "Resolute Carbon campaign"
-    (-Runner agy, Google Antigravity on Orchestrator (Carbon)) run this file. It checks the machine and the tree, takes
+    (-Runner agy, Google Antigravity on Gemini 4 Neon at medium effort) run this file. It checks the machine and the tree, takes
     the run through the run guard's one admission, and starts one interactive session with permission prompts off
     and the session goal below. Setting the goal starts the work: the goal's text is the first directive, and the
     runner checks it after every turn.
@@ -39,7 +39,7 @@
 
 .PARAMETER Runner
     The session's runner: Claude Code (`claude`, the project's writer and the default) or Google Antigravity on
-    Orchestrator (Carbon) (`agy`).
+    Gemini 4 Neon at medium effort (`agy`).
 
 .PARAMETER PrintOnly
     Run the checks and print the command and the goal. Starts nothing, changes nothing.
@@ -74,14 +74,14 @@ Set-Location -LiteralPath $root
 
 # The writer models. scripts/review-dispatch.py records the writer's on every review (--writer-model), so each is an
 # exact id. Claude Code runs on the latest Opus at medium effort (operator decision 2026-11-12); a newer Opus is a
-# change to this line. Antigravity runs Orchestrator (Carbon) (`gemini-pro-orchestrator`), managing effort internally.
+# change to this line. Antigravity runs Gemini 4 Neon at medium effort (`gemini-4-neon-medium`, `--effort medium`).
 $model = 'claude-opus-5-5'
 $effort = 'medium'
-$carbon = 'gemini-pro-orchestrator'
+$carbon = 'gemini-4-neon-medium'
 $tokenVault = 'Conclave'
 $tokenItem = 'Claude Code OAuth token (1 year, setup-token)'
 $lowMemoryMb = 3000
-$runnerName = @{ claude = 'Claude Code'; agy = 'Google Antigravity (Orchestrator (Carbon))' }[$Runner]
+$runnerName = @{ claude = 'Claude Code'; agy = 'Google Antigravity (Gemini 4 Neon)' }[$Runner]
 $windowTitle = @{ claude = 'Resolute Claude campaign'; agy = 'Resolute Carbon campaign' }[$Runner]
 
 if ($InstallShortcut) {
@@ -100,7 +100,7 @@ if ($InstallShortcut) {
         @{ Runner = 'claude'; Name = 'Resolute Claude campaign'; Icon = 'resolute-campaign-claude.ico'; Fill = '#D97757'; Mark = 'claude.svg'
            Description = 'Start the unattended Resolute campaign in Claude Code' },
         @{ Runner = 'agy'; Name = 'Resolute Carbon campaign'; Icon = 'resolute-campaign-carbon.ico'; Fill = '#4C8DF6'; Mark = 'gemini.svg'
-           Description = 'Start the unattended Resolute campaign in Google Antigravity on Orchestrator (Carbon)' }
+           Description = 'Start the unattended Resolute campaign in Google Antigravity on Gemini 4 Neon (medium effort)' }
     )
     foreach ($s in $shortcuts) {
         $icon = Join-Path $local $s.Icon
@@ -322,7 +322,7 @@ if ($Runner -eq 'claude') {
     Write-Host "Model: $model at $effort effort, permission prompts off, questions off, goal of $($goal.Length) characters."
 } else {
     Write-Host "Sign-in: $runnerName's own account on this PC."
-    Write-Host "Model: $carbon, permission prompts off, goal of $($goal.Length) characters."
+    Write-Host "Model: $carbon at $effort effort, permission prompts off, goal of $($goal.Length) characters."
     Write-Host 'The run guard reserves the tree for this session. Its Stop hook and heartbeat are Claude Code''s: this session is kept working by its goal alone.' -ForegroundColor DarkGray
 }
 
@@ -335,7 +335,7 @@ $session = if ($Runner -eq 'claude') { [guid]::NewGuid().ToString() } else { "$R
 $command = if ($Runner -eq 'claude') {
     @($cli, '--dangerously-skip-permissions', '--disallowedTools', 'AskUserQuestion', '--session-id', $session, '--name', $windowTitle, '--model', $model, '--effort', $effort, $goal)
 } else {
-    @($cli, '--model', $carbon, '--dangerously-skip-permissions', '-i', $goal)
+    @($cli, '--model', $carbon, '--effort', $effort, '--dangerously-skip-permissions', '-i', $goal)
 }
 
 if ($PrintOnly) {
