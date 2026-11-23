@@ -323,7 +323,7 @@ if ($Runner -eq 'claude') {
 } else {
     Write-Host "Sign-in: $runnerName's own account on this PC."
     Write-Host "Model: $carbon at $effort effort, permission prompts off, goal of $($goal.Length) characters."
-    Write-Host 'The run guard reserves the tree for this session. Its Stop hook and heartbeat are Claude Code''s: this session is kept working by its goal alone.' -ForegroundColor DarkGray
+    Write-Host 'The run guard reserves the tree for this session and .agents/hooks.json runs its Stop hook (--runner antigravity) while runnable work remains.' -ForegroundColor DarkGray
 }
 
 # A new session, named to the guard before it starts, so the Stop hook holds a Claude Code session from its first

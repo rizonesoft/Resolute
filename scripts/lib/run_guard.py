@@ -212,7 +212,7 @@ def heartbeat_current(state: dict, now: float | None = None) -> bool:
 
 def send_back(left: list[str] | None, state: dict) -> str:
     rows = "the next ready row" if not left else f"{len(left)} runnable rows, first {left[0]}"
-    heartbeat = "" if state.get("runner") == "codex" or heartbeat_current(state) else "The heartbeat is not armed or is about to expire: create it again with CronCreate if this session is interactive, deleting any old one. "
+    heartbeat = "" if state.get("runner") in ("codex", "agy") or heartbeat_current(state) else "The heartbeat is not armed or is about to expire: create it again with CronCreate if this session is interactive, deleting any old one. "
     return heartbeat + (
         f"Unattended run is active: {rows}. Do not stop or report: continue process-plan now. A section that cannot be "
         "stamped is recorded and passed over, not a reason to end the run. Halting needs data loss, credentials, shared "
@@ -708,7 +708,7 @@ def look(env: Env = REAL, path: Path = STATE) -> dict:
     return state
 
 
-AGY_ALLOW_STOP = {"USER_CANCELED", "ERROR", "MAX_TOKEN_BUDGET_EXCEEDED"}
+AGY_ALLOW_STOP = {"ERROR", "MAX_TOKEN_BUDGET_EXCEEDED"}
 
 
 def hook(raw: str, env: Env = REAL, path: Path = STATE, runner: str = "claude") -> str:
@@ -724,7 +724,7 @@ def hook(raw: str, env: Env = REAL, path: Path = STATE, runner: str = "claude") 
             return "{}"
         bound_session = os.environ.get("RESOLUTE_RUN_GUARD_SESSION", "")
         peek = load(path)
-        if peek.get("active") and peek.get("runner") == "agy":
+        if data.get("terminationReason") != "USER_CANCELED" and peek.get("active") and peek.get("runner") == "agy":
             recorded_conv = peek.get("conversation_id")
             if recorded_conv == conv or (not recorded_conv and bound_session == peek.get("session_id")):
                 env = snapshot(env)
@@ -751,6 +751,11 @@ def handle_agy_stop(data: dict, conv: str, bound_session: str, env: Env, path: P
         if not bound_session or bound_session != state.get("session_id"):
             return "{}"
         state["conversation_id"] = conv
+    if data.get("terminationReason") == "USER_CANCELED":
+        end_run(state, "ended", "operator cancelled the Antigravity turn")
+        save(state, path)
+        log(f"AgyStop: {state.get('status')} {state.get('why', '')}".rstrip(), path)
+        return "{}"
     reason = on_stop(state, {**data, "session_id": state["session_id"]}, env)
     if json.dumps(state, sort_keys=True) != before:
         save(state, path)

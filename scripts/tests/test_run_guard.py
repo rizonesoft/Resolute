@@ -752,46 +752,74 @@ class HookEntry(unittest.TestCase):
             os.environ.pop("RESOLUTE_RUN_GUARD_SESSION", None)
             self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-foreign"}), World().env(), self.path, runner="antigravity"), "{}")
             self.assertNotIn("conversation_id", guard.load(self.path))
-        # Owning launched session binds conversation_id and continues while runnable rows remain
+        # Owning launched session binds conversation_id, continues without Claude CronCreate text
         with mock.patch.dict(os.environ, {"RESOLUTE_RUN_GUARD_SESSION": "agy-123"}, clear=False):
             out = json.loads(guard.hook(json.dumps({"conversationId": "conv-owner"}), World().env(), self.path, runner="antigravity"))
             self.assertEqual(out["decision"], "continue")
+            self.assertNotIn("CronCreate", out["reason"])
             self.assertEqual(guard.load(self.path)["conversation_id"], "conv-owner")
-            # Another foreign conversation still does not interfere even if env is set
-            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-other"}), World().env(), self.path, runner="antigravity"), "{}")
-            # User cancellation releases stop
+            # Foreign cancellation must NOT end the owning run
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-other", "terminationReason": "USER_CANCELED"}), World().env(), self.path, runner="antigravity"), "{}")
+            self.assertTrue(guard.load(self.path)["active"])
+            # Owning cancellation ends the run under lock so a later Stop cannot restart continuation
             self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-owner", "terminationReason": "USER_CANCELED"}), World().env(), self.path, runner="antigravity"), "{}")
-            # Drained plan releases stop
-            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-owner"}), World(rows=()).env(), self.path, runner="antigravity"), "{}")
+            self.assertFalse(guard.load(self.path)["active"])
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-owner"}), World().env(), self.path, runner="antigravity"), "{}")
+        # Drained plan also releases stop
+        self.path.write_text(json.dumps(active(session_id="agy-456", runner="agy")), encoding="utf-8")
+        with mock.patch.dict(os.environ, {"RESOLUTE_RUN_GUARD_SESSION": "agy-456"}, clear=False):
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-drain"}), World(rows=()).env(), self.path, runner="antigravity"), "{}")
             self.assertFalse(guard.load(self.path)["active"])
 
     def test_antigravity_hooks_json_executes_from_agents_dir(self):
+        import shlex, shutil
         root = Path(__file__).resolve().parents[2]
         hooks_path = root / ".agents" / "hooks.json"
         hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
         cmd = hooks["run-guard"]["Stop"][0]["command"]
+        argv = shlex.split(cmd)
+        argv[0] = sys.executable
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        # Run in an isolated temp repo copy with a controlled 1-row todo-graph stub and empty review-in-flight
+        iso = Path(self.temp.name) / "iso_repo"
+        (iso / ".agents").mkdir(parents=True)
+        (iso / "scripts" / "lib").mkdir(parents=True)
+        shutil.copy2(root / "scripts" / "run-guard.py", iso / "scripts" / "run-guard.py")
+        shutil.copy2(root / "scripts" / "lib" / "run_guard.py", iso / "scripts" / "lib" / "run_guard.py")
+        (iso / "scripts" / "todo-graph.py").write_text(
+            "import json, sys\nprint(json.dumps([{'ref': 'D01 T01 §1', 'needs': []}]))\n", encoding="utf-8"
+        )
+        for git_cmd in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]):
+            subprocess.run(["git", *git_cmd], cwd=iso, check=True, capture_output=True, creationflags=flags)
+
+        def run_hook(payload, env):
+            proc = subprocess.Popen(argv, cwd=iso / ".agents", stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, env=env, creationflags=flags)
+            try:
+                out, err = proc.communicate(json.dumps(payload), timeout=30)
+            except subprocess.TimeoutExpired:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=flags)
+                else:
+                    proc.kill()
+                proc.communicate()
+                raise
+            self.assertEqual(proc.returncode, 0, err)
+            return out.strip()
+
         state = active(session_id="agy-sub", runner="agy")
         self.path.write_text(json.dumps(state), encoding="utf-8")
         env = {**os.environ, "RUN_GUARD_STATE": str(self.path), "RESOLUTE_RUN_GUARD_SESSION": "agy-sub"}
-        # Invoke the configured command from .agents/ with owning session
-        proc = subprocess.run(cmd, cwd=root / ".agents", shell=True, input=json.dumps({"conversationId": "c1"}),
-                              text=True, capture_output=True, env=env, timeout=30, creationflags=flags)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        data = json.loads(proc.stdout)
+        # Owning session continues without CronCreate
+        data = json.loads(run_hook({"conversationId": "c1"}, env))
         self.assertEqual(data.get("decision"), "continue")
-        # Cancellation returns {}
-        proc_cancel = subprocess.run(cmd, cwd=root / ".agents", shell=True,
-                                     input=json.dumps({"conversationId": "c1", "terminationReason": "USER_CANCELED"}),
-                                     text=True, capture_output=True, env=env, timeout=30, creationflags=flags)
-        self.assertEqual(proc_cancel.returncode, 0, proc_cancel.stderr)
-        self.assertEqual(proc_cancel.stdout.strip(), "{}")
-        # Foreign conversation returns {}
-        proc_foreign = subprocess.run(cmd, cwd=root / ".agents", shell=True,
-                                      input=json.dumps({"conversationId": "c-foreign"}),
-                                      text=True, capture_output=True, env=env, timeout=30, creationflags=flags)
-        self.assertEqual(proc_foreign.returncode, 0, proc_foreign.stderr)
-        self.assertEqual(proc_foreign.stdout.strip(), "{}")
+        self.assertNotIn("CronCreate", data.get("reason", ""))
+        # Foreign conversation returns {} without altering state
+        self.assertEqual(run_hook({"conversationId": "c-foreign"}, env), "{}")
+        # Owning cancellation ends the run and subsequent Stop returns {}
+        self.assertEqual(run_hook({"conversationId": "c1", "terminationReason": "USER_CANCELED"}, env), "{}")
+        self.assertFalse(guard.load(self.path)["active"])
+        self.assertEqual(run_hook({"conversationId": "c1"}, env), "{}")
 
 
 class Signature(unittest.TestCase):
