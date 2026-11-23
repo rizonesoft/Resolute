@@ -1,0 +1,11 @@
+{
+  "run-guard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python ../scripts/run-guard.py hook --runner antigravity",
+        "timeout": 90
+      }
+    ]
+  }
+}

@@ -708,15 +708,56 @@ def look(env: Env = REAL, path: Path = STATE) -> dict:
     return state
 
 
-def hook(raw: str, env: Env = REAL, path: Path = STATE) -> str:
+AGY_ALLOW_STOP = {"USER_CANCELED", "ERROR", "MAX_TOKEN_BUDGET_EXCEEDED"}
+
+
+def hook(raw: str, env: Env = REAL, path: Path = STATE, runner: str = "claude") -> str:
     """One hook event. Returns what the hook prints."""
     data = json.loads(raw or "{}")
+    if runner == "antigravity":
+        if not isinstance(data, dict):
+            return "{}"
+        if data.get("terminationReason") in AGY_ALLOW_STOP:
+            return "{}"
+        conv = data.get("conversationId")
+        if not isinstance(conv, str) or not conv:
+            return "{}"
+        bound_session = os.environ.get("RESOLUTE_RUN_GUARD_SESSION", "")
+        peek = load(path)
+        if peek.get("active") and peek.get("runner") == "agy":
+            recorded_conv = peek.get("conversation_id")
+            if recorded_conv == conv or (not recorded_conv and bound_session == peek.get("session_id")):
+                env = snapshot(env)
+        with locked(path):
+            return handle_agy_stop(data, conv, bound_session, env, path)
     event = data.get("hook_event_name")
     peek = load(path)
     if event == "Stop" and peek.get("active") and peek.get("session_id") == data.get("session_id"):
         env = snapshot(env)
     with locked(path):
         return handle_event(event, data, env, path)
+
+
+def handle_agy_stop(data: dict, conv: str, bound_session: str, env: Env, path: Path) -> str:
+    state = load(path)
+    if not state.get("active") or state.get("runner") != "agy":
+        return "{}"
+    before = json.dumps(state, sort_keys=True)
+    recorded_conv = state.get("conversation_id")
+    if recorded_conv:
+        if recorded_conv != conv:
+            return "{}"
+    else:
+        if not bound_session or bound_session != state.get("session_id"):
+            return "{}"
+        state["conversation_id"] = conv
+    reason = on_stop(state, {**data, "session_id": state["session_id"]}, env)
+    if json.dumps(state, sort_keys=True) != before:
+        save(state, path)
+        log(f"AgyStop: {state.get('status')} {state.get('why', '')}".rstrip(), path)
+    if reason:
+        return json.dumps({"decision": "continue", "reason": reason})
+    return "{}"
 
 
 def handle_event(event: str | None, data: dict, env: Env, path: Path) -> str:

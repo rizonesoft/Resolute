@@ -743,6 +743,56 @@ class HookEntry(unittest.TestCase):
         self.event(hook_event_name="PostToolUse", tool_name="CronCreate", session_id="me")
         self.assertIn("heartbeat_at", guard.load(self.path))
 
+    def test_antigravity_stop_hook_continues_owning_run_and_ignores_foreign(self):
+        from unittest import mock
+        state = active(session_id="agy-123", runner="agy")
+        self.path.write_text(json.dumps(state), encoding="utf-8")
+        # Foreign conversation without bound session env must not interfere
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("RESOLUTE_RUN_GUARD_SESSION", None)
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-foreign"}), World().env(), self.path, runner="antigravity"), "{}")
+            self.assertNotIn("conversation_id", guard.load(self.path))
+        # Owning launched session binds conversation_id and continues while runnable rows remain
+        with mock.patch.dict(os.environ, {"RESOLUTE_RUN_GUARD_SESSION": "agy-123"}, clear=False):
+            out = json.loads(guard.hook(json.dumps({"conversationId": "conv-owner"}), World().env(), self.path, runner="antigravity"))
+            self.assertEqual(out["decision"], "continue")
+            self.assertEqual(guard.load(self.path)["conversation_id"], "conv-owner")
+            # Another foreign conversation still does not interfere even if env is set
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-other"}), World().env(), self.path, runner="antigravity"), "{}")
+            # User cancellation releases stop
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-owner", "terminationReason": "USER_CANCELED"}), World().env(), self.path, runner="antigravity"), "{}")
+            # Drained plan releases stop
+            self.assertEqual(guard.hook(json.dumps({"conversationId": "conv-owner"}), World(rows=()).env(), self.path, runner="antigravity"), "{}")
+            self.assertFalse(guard.load(self.path)["active"])
+
+    def test_antigravity_hooks_json_executes_from_agents_dir(self):
+        root = Path(__file__).resolve().parents[2]
+        hooks_path = root / ".agents" / "hooks.json"
+        hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
+        cmd = hooks["run-guard"]["Stop"][0]["command"]
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        state = active(session_id="agy-sub", runner="agy")
+        self.path.write_text(json.dumps(state), encoding="utf-8")
+        env = {**os.environ, "RUN_GUARD_STATE": str(self.path), "RESOLUTE_RUN_GUARD_SESSION": "agy-sub"}
+        # Invoke the configured command from .agents/ with owning session
+        proc = subprocess.run(cmd, cwd=root / ".agents", shell=True, input=json.dumps({"conversationId": "c1"}),
+                              text=True, capture_output=True, env=env, timeout=30, creationflags=flags)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data.get("decision"), "continue")
+        # Cancellation returns {}
+        proc_cancel = subprocess.run(cmd, cwd=root / ".agents", shell=True,
+                                     input=json.dumps({"conversationId": "c1", "terminationReason": "USER_CANCELED"}),
+                                     text=True, capture_output=True, env=env, timeout=30, creationflags=flags)
+        self.assertEqual(proc_cancel.returncode, 0, proc_cancel.stderr)
+        self.assertEqual(proc_cancel.stdout.strip(), "{}")
+        # Foreign conversation returns {}
+        proc_foreign = subprocess.run(cmd, cwd=root / ".agents", shell=True,
+                                      input=json.dumps({"conversationId": "c-foreign"}),
+                                      text=True, capture_output=True, env=env, timeout=30, creationflags=flags)
+        self.assertEqual(proc_foreign.returncode, 0, proc_foreign.stderr)
+        self.assertEqual(proc_foreign.stdout.strip(), "{}")
+
 
 class Signature(unittest.TestCase):
     def setUp(self):

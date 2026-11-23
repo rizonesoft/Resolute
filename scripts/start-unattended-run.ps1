@@ -358,10 +358,12 @@ Write-Host 'To stop: type stop in the session, leave it with /exit, or close thi
 Write-Host 'One exception until D07 T01 S10 is built: an elevated smoke test already running through the ElevatedSmoke task finishes by itself.' -ForegroundColor DarkGray
 
 $before = $env:CLAUDE_CODE_OAUTH_TOKEN
+$beforeGuardSession = $env:RESOLUTE_RUN_GUARD_SESSION
 $code = 0
 $admitted = $false
 try {
     if ($Runner -ne 'claude') { Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction SilentlyContinue }
+    if ($Runner -eq 'agy') { $env:RESOLUTE_RUN_GUARD_SESSION = $session }
     if ($token) { $env:CLAUDE_CODE_OAUTH_TOKEN = $token }
     $token = $null
     # The one admission: the guard refuses when another session, another launcher or a review holds the tree.
@@ -384,6 +386,7 @@ try {
         python scripts/run-guard.py ended --session $session --reason "its session ended (exit $code) with the run still open; nothing starts another: start the run again yourself" | Out-Null
     }
     $env:CLAUDE_CODE_OAUTH_TOKEN = $before
+    $env:RESOLUTE_RUN_GUARD_SESSION = $beforeGuardSession
 }
 
 $status = @(python scripts/run-guard.py status)

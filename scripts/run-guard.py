@@ -43,7 +43,9 @@ def main() -> int:
             return 1
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("hook", "status", "cache-token"):
+    hook_parser = commands.add_parser("hook")
+    hook_parser.add_argument("--runner", choices=("claude", "antigravity"), default="claude")
+    for name in ("status", "cache-token"):
         commands.add_parser(name)
     start = commands.add_parser("start")
     start.add_argument("--session", required=True)
@@ -61,10 +63,13 @@ def main() -> int:
 
     if args.command == "hook":
         try:
-            output = guard.hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
+            output = guard.hook(sys.stdin.buffer.read().decode("utf-8", "replace"), runner=args.runner)
         except Exception as error:  # fail open, and say so: a broken guard must never wedge a session or pass unseen
             guard.log(f"hook failed open: {error!r}")
-            say(json.dumps({"systemMessage": f"Run guard failed and is not holding this run: {error}"}))
+            if args.runner == "antigravity":
+                say("{}")
+            else:
+                say(json.dumps({"systemMessage": f"Run guard failed and is not holding this run: {error}"}))
             return 0
         if output:
             say(output)
