@@ -772,13 +772,12 @@ class HookEntry(unittest.TestCase):
             self.assertFalse(guard.load(self.path)["active"])
 
     def test_antigravity_hooks_json_executes_from_agents_dir(self):
-        import shlex, shutil
+        import shlex, shutil, signal
         root = Path(__file__).resolve().parents[2]
         hooks_path = root / ".agents" / "hooks.json"
         hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
         cmd = hooks["run-guard"]["Stop"][0]["command"]
         argv = shlex.split(cmd)
-        argv[0] = sys.executable
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         # Run in an isolated temp repo copy with a controlled 1-row todo-graph stub and empty review-in-flight
         iso = Path(self.temp.name) / "iso_repo"
@@ -794,14 +793,15 @@ class HookEntry(unittest.TestCase):
 
         def run_hook(payload, env):
             proc = subprocess.Popen(argv, cwd=iso / ".agents", stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, text=True, env=env, creationflags=flags)
+                                    stderr=subprocess.PIPE, text=True, env=env, creationflags=flags,
+                                    start_new_session=(os.name != "nt"))
             try:
                 out, err = proc.communicate(json.dumps(payload), timeout=30)
             except subprocess.TimeoutExpired:
                 if os.name == "nt":
                     subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=flags)
                 else:
-                    proc.kill()
+                    os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
                 raise
             self.assertEqual(proc.returncode, 0, err)
