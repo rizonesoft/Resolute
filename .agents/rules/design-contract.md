@@ -4,7 +4,7 @@ trigger: always_on
 # Design Contract Rule
 
 ## Contract
-- Authoritative UI contract: `DESIGN.md` (every user-facing surface is held to it).
+- Authoritative suite UI contract: `DESIGN.md` at the pinned `Resolute-SDK` commit in `sdk.json` (mounted at `sdk/DESIGN.md` in a bootstrapped clone); local `DESIGN.md` defines launcher identity only.
 
 ## Tokens and icons
 - Shared UI theme tokens and Lucide icons come from the pinned `Resolute-SDK` commit in `sdk.json` (`shared/resolute-ui/include/resolute/theme.h`, `shared/resolute-ui/include/resolute/icons.h`, and `shared/lucide/icons/` in the provider).
@@ -19,4 +19,4 @@ trigger: always_on
 - Run `python scripts/design-lint.py` (`strict` mode, `.conclave/design-lint.json`, enforced by `tools/githooks/pre-commit`).
 
 ## Rendered check
-- Run `pwsh scripts/capture-window.ps1` to capture the built window to PNG with its provenance `.txt` sidecar (sends no synthetic input; fails closed if occluded).
+- Run `pwsh scripts/capture-window.ps1 -Path <exe> -Out <png>` to capture the built window to PNG with its provenance `.txt` sidecar (sends no synthetic input; fails closed if occluded).

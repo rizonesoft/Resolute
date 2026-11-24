@@ -266,4 +266,4 @@ Credentials never enter tracked files, arguments, logs, or handoff prose. The si
 
 Codex reviews Claude and Antigravity changes through `scripts/review-dispatch.py`; it does not implement TODO sections or run writer campaigns. The Codex campaign Stop hook is disabled, and the shortcut installer removes the former Codex campaign shortcut. Codex skills describing writer workflows are reference material for review, not authority to execute them. Explicit operator requests to maintain this tooling remain authorised.
 
-- **Design contract rule:** always read `.agents/rules/design-contract.md` before UI edits, and run `python scripts/design-lint.py` and `pwsh scripts/capture-window.ps1` for surface verification.
+- **Design contract rule:** always read `.agents/rules/design-contract.md` before UI edits, and run `python scripts/design-lint.py` and `pwsh scripts/capture-window.ps1 -Path <exe> -Out <png>` for surface verification.
