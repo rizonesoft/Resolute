@@ -34,6 +34,10 @@ lenses = ["plan-delivery", "record"]
 effort = "low"
 lenses = ["adversarial", "integration", "plan-delivery", "record"]
 
+[schedule.lenses]
+thread-safety = "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?"
+memory-safety = "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+
 [[schedule.conditional]]
 lenses = ["design-plan"]
 passes = ["plan"]
@@ -43,3 +47,8 @@ paths = ["src/", "DESIGN.md"]
 lenses = ["design"]
 passes = ["round", "reconciliation"]
 paths = ["src/", "DESIGN.md"]
+
+[[schedule.conditional]]
+lenses = ["thread-safety", "memory-safety"]
+passes = ["round", "reconciliation"]
+paths = ["src/", "tests/"]
