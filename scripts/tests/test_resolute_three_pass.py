@@ -127,11 +127,11 @@ class ResoluteThreePassTests(unittest.TestCase):
             gates = td_path / "gates.txt"
             gates.write_text("all gates ok\n", encoding="utf-8")
             for kind, extra in (
-                ("plan", ["--governing", "DESIGN.md", "--fidelity", "DESIGN.md"]),
-                ("round", ["--purpose", "Check three-pass prompt.", "--governing", "DESIGN.md", "--fidelity", "DESIGN.md"]),
-                ("completion", ["--purpose", "Check completion prompt.", "--governing", "DESIGN.md", "--fidelity", "DESIGN.md"]),
+                ("plan", ["--governing", "AGENTS.md", "--fidelity", "DESIGN.md"]),
+                ("round", ["--purpose", "Check three-pass prompt.", "--governing", "AGENTS.md", "--fidelity", "DESIGN.md"]),
+                ("completion", ["--purpose", "Check completion prompt.", "--governing", "AGENTS.md", "--fidelity", "DESIGN.md"]),
                 ("reconciliation", ["--failed", head_sha, "--findings", "docs/reviews/00-workspace/D00-T05-s4.md",
-                                    "--gates", str(gates), "--governing", "DESIGN.md", "--fidelity", "DESIGN.md"]),
+                                    "--gates", str(gates), "--governing", "AGENTS.md", "--fidelity", "DESIGN.md"]),
             ):
                 out_file = td_path / f"{kind}.md"
                 res = subprocess.run(
@@ -147,7 +147,7 @@ class ResoluteThreePassTests(unittest.TestCase):
                 if kind == "reconciliation":
                     self.assertIn("docs/reviews/00-workspace/D00-T05-s4.md", rendered)
                 self.assertIn(head_sha, rendered)
-                self.assertIn("DESIGN.md", rendered)
+                self.assertIn("Fidelity: `DESIGN.md`", rendered)
 
     def test_legacy_rotation_pin_and_open_chain_replay(self):
         legacy_pin = textwrap.dedent("""\
@@ -265,9 +265,9 @@ class ResoluteThreePassTests(unittest.TestCase):
                 parsed = json.loads(res.stdout) if res.stdout.strip().startswith("{") else None
                 return res, parsed
 
-            for writer, wmodel, rec_name in (
-                ("claude", "claude-opus-5-5", "docs/reviews/00-workspace/D00-T01-s1.md"),
-                ("gemini", "gemini-4-neon", "docs/reviews/00-workspace/D00-T01-s2.md"),
+            for writer, wmodel, rec_name, comp_grade in (
+                ("claude", "claude-opus-5-5", "docs/reviews/00-workspace/D00-T01-s1.md", "P1"),
+                ("gemini", "gemini-4-neon", "docs/reviews/00-workspace/D00-T01-s2.md", "P2"),
             ):
                 # Refusals before invocation: missing --writer-model, retired writer, out-of-order round before plan.
                 before_calls = len(log_file.read_text(encoding="utf-8").splitlines()) if log_file.exists() else 0
@@ -318,14 +318,15 @@ class ResoluteThreePassTests(unittest.TestCase):
                 self.assertEqual(s2["effort"], "medium")
                 self.assertFalse(s2["blocking"])
 
-                # 3. Completion (low, returns P2 gaps -> blocking=True)
+                # 3. Completion (low, returns P1 on claude / P2 on gemini -> blocking=True for both blocking grades)
                 r3, s3 = call_dispatch(
                     ["--writer", writer, "--writer-model", wmodel, "--kind", "completion", "--candidate", sha2,
                      "--prompt", str(prompt_file), "--record", rec_name],
-                    reply="1. **P2. Missing test.**\n\nLENS plan-delivery: findings\nLENS record: clean\nHIGHEST: P2\nCOMPLETION: gaps",
+                    reply=f"1. **{comp_grade}. Missing test.**\n\nLENS plan-delivery: findings\nLENS record: clean\nHIGHEST: {comp_grade}\nCOMPLETION: gaps",
                 )
                 self.assertEqual(r3.returncode, 0, r3.stderr)
                 self.assertEqual(s3["effort"], "low")
+                self.assertEqual(s3["highest"], comp_grade)
                 self.assertTrue(s3["blocking"])
 
                 # Record resolution line on same findings file, then 4. Reconciliation (low, complete -> blocking=False)
