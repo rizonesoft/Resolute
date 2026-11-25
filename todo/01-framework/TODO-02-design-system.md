@@ -53,6 +53,9 @@ track: F1
 
 ## 1. Tokens Made Unbypassable
 
+
+**Surface:** no
+
 A style rule that relies on everyone remembering it is a style rule that decays. The AutoIt suite is the evidence: the settings path was typed out fourteen times and went wrong seven times. This section makes the token the only available path.
 
 **Fidelity:** no surface of its own; this section constrains how every other surface is written.
@@ -70,6 +73,9 @@ A style rule that relies on everyone remembering it is a style rule that decays.
 **Test checkpoint:** A deliberate colour literal and a deliberate size literal each fail the check by name, both diagnostics quoted. The contrast assertion runs over every token pair in use, in both themes, and a deliberately failing pair is named. Any real failing pair is corrected or carries a dated exception.
 
 ## 2. Spacing Grid, Density, and Responsive Layout
+
+
+**Surface:** yes
 
 Three rules from the contract that are currently unimplemented, and they interact: the grid defines the units, density scales them, and the responsive rules decide what happens when there is not enough room.
 
@@ -92,6 +98,9 @@ Three rules from the contract that are currently unimplemented, and they interac
 
 ## 3. Content Area: Virtualization and Scrolling
 
+
+**Surface:** yes
+
 A list that renders a thousand rows it cannot show is a defect the user experiences as the whole application being slow.
 
 **Fidelity:** the list and content surfaces, against `DESIGN.md`.
@@ -110,6 +119,9 @@ A list that renders a thousand rows it cannot show is a defect the user experien
 **Test checkpoint:** A 10,000-row fixture scrolls smoothly with the render cost quoted. Smooth scrolling and scroll indicators are driven and captured, and scrolling respects reduced motion. Sticky headers stay pinned. Grid reflow captured at three widths.
 
 ## 4. Window Chrome and Shell Integration
+
+
+**Surface:** yes
 
 The difference between an application that looks like it belongs on Windows 11 and one that looks like it was ported to it.
 
@@ -130,6 +142,9 @@ The difference between an application that looks like it belongs on Windows 11 a
 **Test checkpoint:** The custom caption renders in both appearances, captured. Drag, double-click maximize, snap assist, and the system menu each behave as standard, all driven. Corners, backdrop, and border colour applied and captured on Windows 11. Behaviour on the minimum supported Windows recorded. Taskbar progress driven.
 
 ## 5. The Accessibility Floor
+
+
+**Surface:** yes
 
 Every custom-drawn control in this suite reports nothing to a screen reader today, and every control in this suite is custom-drawn. That is the largest single accessibility gap the project has, and it is invisible to anyone not using assistive technology.
 
@@ -179,6 +194,9 @@ Every custom-drawn control in this suite reports nothing to a screen reader toda
 
 ## 6. Performance Floor
 
+
+**Surface:** no
+
 A system utility that feels slow undermines its own claim to be fixing your machine, and it will be run on the slowest machines its users own.
 
 **Fidelity:** no surface of its own. This section changes cost, not appearance, and the captures must be identical before and after.
@@ -196,6 +214,9 @@ A system utility that feels slow undermines its own claim to be fixing your mach
 **Test checkpoint:** Baseline startup, frame cost, and working set quoted on a named machine, and re-measured after each change. Allocation count per frame quoted before and after pooling. A single row hover no longer repaints the whole control. A long operation leaves the window responsive, asserted. Before and after captures are identical or the differences are explained.
 
 ## 7. Text Presentation and Machine Values
+
+
+**Surface:** yes
 
 Small rules, and the ones a user notices when they are wrong: a path they cannot read, a value they cannot copy, a label cut off with no way to see the rest.
 
@@ -216,6 +237,9 @@ Small rules, and the ones a user notices when they are wrong: a path they cannot
 -> XREF: D01 T03 §3 -- the Language page that offers right-to-left packs
 
 ## 8. Menu Bar and the Complete Popup Menu
+
+
+**Surface:** yes
 
 **Filed 2026-11-13** from `D01 T03 §1`, whose standard window needs a menu bar with File and Help, separators, a Logging submenu, disabled items that say why, and accelerators drawn by the framework. The shared `PopupMenu` (`shared/resolute-ui/include/resolute/controls/popupmenu.h`) takes only `DropdownChoice` entries of an id, a label and an optional Lucide icon (`toolbar.h:33-37`): no separator, no disabled state, no accelerator text, no submenu, and no keyboard navigation beyond what its window procedure happens to handle, and there is no menu bar control at all. No section owned them.
 
@@ -238,6 +262,9 @@ Small rules, and the ones a user notices when they are wrong: a path they cannot
 -> XREF: D01 T01 §7 -- the window build that consumes it
 
 ## 9. Form Controls: Button, Checkbox, Input, and Combo
+
+
+**Surface:** yes
 
 **Filed 2026-11-13** from `D01 T03 §2`, whose Preferences dialog needs a push button, a checkbox, a numeric and a text input, a combo box, a group heading and a page list. `shared/resolute-ui/include/resolute/controls/` holds the content view, list view, popup menu, sidebar, status bar and toolbar, and none of those; `D01 T01 §8` adds the result list, the progress surface and the message dialogs, and none of these either. No section owned them, and a dialog built on `comctl32` controls would be a second control layer in the suite.
 

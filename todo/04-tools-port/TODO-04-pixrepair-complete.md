@@ -52,6 +52,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PixRepair` repository (`D:\Resolute_Bin\PixRepair`) by its own plan.
 
+**Surface:** no
+
 The frozen effect, pinned. The locator (`_DeadPixelLocatorScreen`, `PixRepair.au3:879-976`): fullscreen topmost popup cycling white, black, red, green, blue, yellow, magenta, cyan forward on Right and backward on Left through hidden Back/Next buttons, close to exit. The exercise engine (`_Go`, `:822-875`): 7 modes with exact color lists (mode 1 RGB; 2 RGBYMC six; 3 YMC; 4 white/black; 5 white/black/RGB; 6 white/black/YMC; 7 all eight), shown on a 100x100 topmost window starting at 100,100, advancing one color per slider interval, close to exit, F11 toggling fullscreen (`_FullScreenMode`, `:807-820`). The timing rule: slider 1-10 default 2, one step per slider × 100ms (`:856`, caption `:799`), so 100-1000ms defaulting to 200ms.
 
 **Fidelity:** no surface of its own; this section is the record parity is measured against.
@@ -71,6 +73,8 @@ The frozen effect, pinned. The locator (`_DeadPixelLocatorScreen`, `PixRepair.au
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PixRepair` repository (`D:\Resolute_Bin\PixRepair`) by its own plan.
 
+**Surface:** no
+
 Every PixRepair window, control, string, setting, and shipped file, with `file:line`, mapped to framework, repair contract, or tool code. The main window (`:525`): locator group with 8 color buttons plus swatch labels (`:591-598`, labels Custom[6-13]) and three numbered step labels (Custom[14-16]), exercise group with 7 radios plus swatch labels (`:627-633`, default radio 1 checked), GO button (Custom[17], `:637`), speed group with slider (`:643-651`) and Faster/Slower labels (Custom[19-20]), status icon plus label (Custom[18]), warning icon plus red clickable warning label (Custom[2], `:653-657`, opens the Wikipedia epilepsy page), YouTube icon plus label (Custom[21], `:659-668`, opens the video URL and names the bit.ly link). File/Help menus standard. Preferences (`:1347`, 450x500, three framework tabs, no tool page). Four windows total: main, prefs, Go form, locator form.
 
 **Fidelity:** no surface of its own; this section is the record the build renders from.
@@ -89,6 +93,8 @@ Every PixRepair window, control, string, setting, and shipped file, with `file:l
 ## 3. Distribution Completeness
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PixRepair` repository (`D:\Resolute_Bin\PixRepair`) by its own plan.
+
+**Surface:** yes
 
 Everything that makes the ported tool shippable: settings migration, both packs, docs, icon, installer and update entries, About, F1, guide page, tests, and conformance. Runs after `D04 T01 §2` proves parity on the core.
 
@@ -114,6 +120,8 @@ Everything that makes the ported tool shippable: settings migration, both packs,
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PixRepair` repository (`D:\Resolute_Bin\PixRepair`) by its own plan.
 
+**Surface:** yes
+
 **Deliberate new behavior, display only.** Three corrections the inventory fenced: the mode-2 preview shows 6 swatches instead of 5 (matching the frozen cycle), Esc exits the locator if the §1 drive found it broken (the label promises it), and F11 is scoped app-local instead of process-global. No sequence or interval changes.
 
 **Fidelity:** the corrected preview, Esc behavior, and F11 scope; no new surface.
@@ -135,6 +143,8 @@ Everything that makes the ported tool shippable: settings migration, both packs,
 ## 5. Draggable Targeted Window
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PixRepair` repository (`D:\Resolute_Bin\PixRepair`) by its own plan.
+
+**Surface:** yes
 
 **Deliberate new behavior.** The AutoIt Go window sits fixed at 100,100 in 100x100; the stuck pixel is rarely there. This section makes the exercise window draggable and resizable so it can be placed over the stuck pixel, following the JScreenFix/UDPixel shape: the same frozen sequences and timing, positioned by the user. Position is display geometry, not effect.
 
@@ -159,6 +169,8 @@ Competitor context (source-based, hands-on owed at build): JScreenFix (web) flas
 ## 6. Session Timer With Auto-Stop
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PixRepair` repository (`D:\Resolute_Bin\PixRepair`) by its own plan.
+
+**Surface:** yes
 
 **Deliberate new behavior.** The AutoIt engine runs until the window is closed; nothing suggests a duration or stops one. This section adds a session timer (default 10 minutes per the JScreenFix guidance, adjustable, displayed elapsed/remaining) with auto-stop and a completion notice. Timing of the cycle is untouched; only the session ends.
 

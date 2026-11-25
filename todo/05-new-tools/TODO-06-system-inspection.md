@@ -59,6 +59,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ShadowBrowser` repository (`D:\Resolute_Bin\ShadowBrowser`) by its own plan.
 
+**Surface:** yes
+
 Windows keeps Volume Shadow Copies containing previous versions of a user's files, and the built-in Previous Versions tab is unreliable and frequently empty on machines where snapshots plainly exist. The data is there; the interface is not.
 
 **Fidelity:** the snapshot list and the file browser, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -80,6 +82,8 @@ Windows keeps Volume Shadow Copies containing previous versions of a user's file
 ## 2. Windows Disk Space
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/WindowsDiskSpace` repository (`D:\Resolute_Bin\WindowsDiskSpace`) by its own plan.
+
+**Surface:** yes
 
 Not a disk analyser. Those exist and are good. This answers the different question: **why is Windows itself consuming eighty gigabytes**, which no file-size treemap explains because the space is spread across component stores, caches, and reserved regions.
 
@@ -103,6 +107,8 @@ Not a disk analyser. Those exist and are good. This answers the different questi
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/WiFiDiagnostics` repository (`D:\Resolute_Bin\WiFiDiagnostics`) by its own plan.
 
+**Surface:** yes
+
 `ComIntRep` repairs the network stack and never touches the radio. This covers the layer beneath it, including the single most searched Windows networking task: recovering the key for a network the machine already knows.
 
 **Fidelity:** the network list and the reveal confirmation, against `DESIGN.md`.
@@ -125,6 +131,8 @@ Not a disk analyser. Those exist and are good. This answers the different questi
 ## 4. Profile Manager
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ProfileManager` repository (`D:\Resolute_Bin\ProfileManager`) by its own plan.
+
+**Surface:** yes
 
 Removing a Windows user profile correctly means the folder, the `ProfileList` registry entry, and the SID all going together. Doing it wrong leaves a machine that silently creates a temporary profile at every logon, which is one of the more miserable Windows failures to diagnose.
 
@@ -150,6 +158,8 @@ Removing a Windows user profile correctly means the folder, the `ProfileList` re
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/IconCacheRepair` and `rizonesoft/DefaultAppsRepair` repositories (under `D:\Resolute_Bin`), each by its own plan.
 
+**Surface:** yes
+
 Two small tools for two classic annoyances whose fixes are obscure enough that people reinstall Windows over them.
 
 **Fidelity:** each tool's surface, against `DESIGN.md`.
@@ -170,6 +180,8 @@ Two small tools for two classic annoyances whose fixes are obscure enough that p
 ## 6. Resource History and USB Device History
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ResourceHistory` and `rizonesoft/USBHistory` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Two tools answering questions about the past. Windows records both and surfaces neither.
 
@@ -192,6 +204,8 @@ Two tools answering questions about the past. Windows records both and surfaces 
 ## 7. Credential, Display, and Connection Viewers
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/CredentialViewer`, `rizonesoft/DisplayInfo` and `rizonesoft/ConnectionViewer` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Three read-only inspectors, grouped because each is a single surface over one thing Windows knows and reports badly.
 

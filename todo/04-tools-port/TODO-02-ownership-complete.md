@@ -49,6 +49,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Ownership` repository (`D:\Resolute_Bin\Ownership`) by its own plan.
 
+**Surface:** no
+
 Everything Ownership is, with `file:line`, and every piece mapped to the framework, the repair contract, or tool-specific code. Read the whole 1,633 lines; the inventory below names what to record, and the section is done when a walk of the source finds nothing unaccounted.
 
 The load-bearing finding is recorded here, not discovered at build: the tool writes and deletes exactly **two** trees (`Directory` and `Drive`, `Ownership.au3:681-696` install, `:704-705` remove; 10 writes, 4 deletes), while the status check reads **four** (`:644-647`, adding `*` and `dllfile`, which no line in the file ever writes). `D04 T01 §1`'s correction block says four; its build-time validation must reconcile against this inventory, and the freeze scope is the two written trees with exact values.
@@ -70,6 +72,8 @@ The load-bearing finding is recorded here, not discovered at build: the tool wri
 ## 2. Distribution Completeness
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Ownership` repository (`D:\Resolute_Bin\Ownership`) by its own plan.
+
+**Surface:** yes
 
 Everything that makes the ported tool shippable rather than merely working: settings migration, packs, docs, icon, installer and update entries, About, F1, guide page, tests, and conformance. Runs after the slice proves parity on the core.
 
@@ -95,6 +99,8 @@ Everything that makes the ported tool shippable rather than merely working: sett
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Ownership` repository (`D:\Resolute_Bin\Ownership`) by its own plan.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The AutoIt tool writes and hopes: no readback, and a single OR-of-four status that cannot say which tree is missing. This section adds verify-after-write (every written value read back, mismatch refused by name) and per-tree status (each of the four trees shown installed or missing). Pure reads plus display: the frozen effect is untouched.
 
 Competitor context (source-based, hands-on owed at build): TakeOwnershipEx (Winaero, v1.2-era) acts directly on a chosen path with a take/restore toggle rather than installing a shell entry ([source](https://winaero.com/takeownershipex/)); Easy Context Menu (Sordum) manages ownership entries among dozens of toggles. Neither verifies its writes readably. This tool stays a context-menu installer (the frozen job) and beats both on honesty: it shows exactly what is installed, per tree, verified.
@@ -119,6 +125,8 @@ Competitor context (source-based, hands-on owed at build): TakeOwnershipEx (Wina
 ## 4. Remove-All and Stuck-State Repair
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Ownership` repository (`D:\Resolute_Bin\Ownership`) by its own plan.
+
+**Surface:** yes
 
 **Deliberate new behavior.** The AutoIt remove path deletes two trees while status reads four, so residue in `*` or `dllfile` (left by an older version) leaves the tool permanently "installed" with an Uninstall button that changes nothing. This section makes remove delete all four `runas` trees and makes that stuck state unreachable. Fenced justification: residue the tool never wrote is not the tool's frozen effect; the frozen effect is the two written trees with exact values, unchanged. On a residue-free machine the outcome is identical to the original, proven by re-running parity.
 

@@ -52,6 +52,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan.
 
+**Surface:** no
+
 The pinned behavior, quoted. `_OptimizeMemory` (`MemBoost.au3:1518-1656`): re-entry guard, manual/auto flag, countdown reset in timer mode, button disable, process-list snapshot, double stat refresh, per-process `_WinAPI_EmptyWorkingSet` skipping own PID and substring-matched exclusions, optional ForceBehave demote above Normal to Normal, 1% progress updates, 1ms sleep every 10 processes, completion TrayTip plus sound on manual only, re-enable, double stat refresh. Triggers (`_UpdateTimer`, `:1659-1716`): off, intelligent (load above 90% and `_IsMemoryIncreasing`), timer (countdown seconds then trim). Warnings (`_UpdateMemoryStats`, `:1163-1174`): every N seconds when load meets the threshold. Stats loop (`:1041-1177`): memory load, per-counter labels, CPU usage with peak bars.
 
 **Fidelity:** no surface of its own; this section is the record parity is measured against.
@@ -72,6 +74,8 @@ The pinned behavior, quoted. `_OptimizeMemory` (`MemBoost.au3:1518-1656`): re-en
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan.
 
+**Surface:** no
+
 Every MemBoost window, control, string, setting, and shipped file, with `file:line`, mapped to framework or tool code. The main window (`:702`, caption-plus-popup with minimize, no maximize): heading, three stat groups with GDI+ bars (42 graphic controls), Optimize/Preferences/Close buttons (`:980-986`, hardcoded English), status icon and label, donate strip, update animation. File/Help menus standard. Tray icon (`:1805-1833`): Show/Hide, Optimize Now, Exit, all hardcoded including the "Memory Booster" misnomer. Preferences (`:1953`, 450x500, topmost, four tabs): the three framework pages plus the tool page with 3 mode radios (`:1966-1971`, hardcoded), interval combo, warning checkboxes and combos, notification/sound/startup checkboxes.
 
 **Fidelity:** no surface of its own; this section is the record the build renders from.
@@ -90,6 +94,8 @@ Every MemBoost window, control, string, setting, and shipped file, with `file:li
 ## 3. Distribution Completeness
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan.
+
+**Surface:** yes
 
 Everything that makes the ported tool shippable: settings migration, packs, docs, icon, installer and update entries, About, F1, guide page, tests, and conformance. Runs after `D04 T01 §5` proves parity on the core.
 
@@ -116,6 +122,8 @@ Everything that makes the ported tool shippable: settings migration, packs, docs
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The AutoIt exclusion array exists, is honored by the trim loop, and is populated nowhere: a feature wired to nothing. This section resurrects it as an editable list (add, remove, enable per entry, substring matching kept): games, VMs, and DAWs stay untouched while everything else trims. Empty list trims exactly as the original.
 
 Competitor context (source-based, hands-on owed at build): CleanMem ships ignore lists plus only lists with logging and Task Scheduler runs ([source](https://techyorker.com/5-best-ram-cleaners-optimizers-for-windows-10-11/)); Wise Memory Optimizer offers one-click plus auto mode with no exclusions ([source](https://softbuzz.net/best-free-ram-optimizer-for-windows-10/)); Mem Reduct shows real-time stats, open source ([source](https://softbuzz.net/best-free-ram-optimizer-for-windows-10/)). This tool matches CleanMem's ignore lists, beats Wise on control, and beats Mem Reduct on automation it already ships.
@@ -140,6 +148,8 @@ Competitor context (source-based, hands-on owed at build): CleanMem ships ignore
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The AutoIt tool reports a processed count and nothing else. This section reports per process: what trimmed, what was skipped and why (self, excluded, only-list), and how much each freed, with totals. Pure reads plus display: the trim is untouched.
 
 **Fidelity:** the trim report, against `DESIGN.md`; new presentation, no AutoIt baseline.
@@ -161,6 +171,8 @@ Competitor context (source-based, hands-on owed at build): CleanMem ships ignore
 ## 6. Only-List Trim Mode
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan.
+
+**Surface:** yes
 
 **Deliberate new behavior.** The mirror of §4 for locked-down machines: when the only-list is non-empty, trims touch listed processes and nothing else. Default empty (hence off): an empty only-list trims exactly as the original.
 

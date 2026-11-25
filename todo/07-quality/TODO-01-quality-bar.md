@@ -441,6 +441,9 @@ No surface of its own: a windowless self-test fixture in the existing driver.
 
 ## 10. Elevated Smoke Ends With the Run That Started It
 
+
+**Surface:** no
+
 **Filed 2026-11-12** from the plan review of the operator-started-runs change (finding 2, `P1`, in `docs/reviews/00-workspace/2026-11-12-operator-started-runs.md`). The operator's rule of 2026-11-12 is that closing an unattended run's window stops everything the run started. The session runs inside a job object that ends with the window (`scripts/run-guard.py session`), but an elevated smoke run it started through `tools/elevated-smoke.ps1 -Run` is outside that job: its process belongs to Task Scheduler and runs elevated. The caller's own cleanup (`Stop-ScheduledTask` on timeout or interruption, `D07 T01 §7`) never runs when the caller is ended with the window, so a smoke run in progress carries on to its own end with nothing bounding it but the driver itself (the 900 second bound is the caller's, and the caller is gone), driving windows on the desktop after the operator closed the run.
 
 No surface of its own: the scheduled task's fixed action and the script that registers it.
@@ -521,6 +524,9 @@ What recovery does not put back, by decision: the directory's earlier owner and 
 > **Implementer:** Claude Fable 5.2 (claude-fable-5-2) to the first record's plan review; Claude Opus 5.5 (claude-opus-5-5) from the build on 2026-11-13, per the session's model notice (the first record keeps `claude-fable-5-2` because the dispatcher pins one writer model per record)
 
 ## 12. Launcher Suite Under AddressSanitizer
+
+
+**Surface:** no
 
 **Filed 2026-11-16** from the operator's memory-safety review of every C++ repository on the machine. The launcher builds with no memory-safety option beyond the linker's defaults (measured that day: `git grep` over the build files finds no sanitizer, hardening or stack-protector option, and `TODO.md` line 701 carries an unscheduled "Memory leak detection (AddressSanitizer)"). The options themselves are owned by Resolute-SDK, where the plan sections `D00 T01 §10` (the hardening policy every consumer inherits through `sdk/cmake/ResoluteSdk.cmake`, and the image-flag clause of the conformance profile) and `D00 T01 §11` (the `RESOLUTE_SANITIZE` option and its probe) were filed in commits `055ed25` and `1727752`. This section is the launcher's half: take that SDK, and run the launcher's own Catch2 suite under the sanitizer, because a dangling pointer in `src/` is caught by no option a shipped binary carries. It cannot start before an SDK commit carries both sections; until then its first item has nothing to pin.
 

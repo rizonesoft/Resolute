@@ -60,6 +60,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/UpdateBlocker` and `rizonesoft/UpdateHistory` repositories (under `D:\Resolute_Bin`), each by its own plan.
 
+**Surface:** yes
+
 Microsoft retired the tool that did this, its replacement is an enterprise product, and hidden updates reappear anyway. Meanwhile 2025 carried more than twenty major update problems. This is the clearest documented gap the research found.
 
 **Fidelity:** the update list and the block confirmation, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -81,6 +83,8 @@ Microsoft retired the tool that did this, its replacement is an enterprise produ
 ## 2. Shell Extension Bisector and Explorer Performance
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ShellBisector` and `rizonesoft/ExplorerPerformance` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 `ShellExView` lists shell extensions well and this does not compete with it. The gap is that every published fix reduces to "disable them one at a time and restart Explorer between each", which is a manual binary search a computer should run.
 
@@ -104,6 +108,8 @@ Microsoft retired the tool that did this, its replacement is an enterprise produ
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/DefenderManager` and `rizonesoft/SecurityStatus` repositories (under `D:\Resolute_Bin`), each by its own plan.
 
+**Surface:** yes
+
 Windows Defender's exclusion list is where malware hides and where legitimate software gets wrongly blocked, and Windows surfaces it three levels deep in a settings app that changes shape every release.
 
 **Fidelity:** the status surface and the exclusion confirmation, against `DESIGN.md`.
@@ -125,6 +131,8 @@ Windows Defender's exclusion list is where malware hides and where legitimate so
 ## 4. BitLocker, Certificates, and Recovery
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/BitLockerStatus`, `rizonesoft/CertificateManager` and `rizonesoft/RecoveryManager` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Three tools for the moments a machine is least recoverable: an encrypted drive with a missing key, a broken certificate chain, and a recovery environment that is not there when it is needed.
 
@@ -150,6 +158,8 @@ Three tools for the moments a machine is least recoverable: an encrypted drive w
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PrivacySettings` repository (`D:\Resolute_Bin\PrivacySettings`) by its own plan.
 
+**Surface:** yes
+
 The research found forced diagnostics and telemetry among the things Microsoft is not addressing. This is also the most politically loaded tool in the suite and the one most likely to be wrong next year, so it is built to be honest rather than opinionated.
 
 **Fidelity:** the settings surface, against `DESIGN.md`.
@@ -171,6 +181,8 @@ The research found forced diagnostics and telemetry among the things Microsoft i
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/EnvironmentEditor`, `rizonesoft/WindowsFeatures`, `rizonesoft/PowerPlans` and `rizonesoft/LocaleFixer` repositories (under `D:\Resolute_Bin`), each by its own plan.
 
+**Surface:** yes
+
 Four configuration surfaces Windows ships with interfaces that are worse than no interface: a two-line environment variable box, an optional-features list that gives no progress, a power plan editor buried in legacy Control Panel, and a locale system whose failure mode is unreadable text.
 
 **Fidelity:** each tool's surface, against `DESIGN.md`.
@@ -191,6 +203,8 @@ Four configuration surfaces Windows ships with interfaces that are worse than no
 ## 7. Network Configuration Tools
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/FirewallRules`, `rizonesoft/AdapterManager`, `rizonesoft/DNSSelector` and `rizonesoft/ProxyInspector` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 `ComIntRep` repairs the stack and `Wi-Fi Diagnostics` covers the radio. These four cover the configuration between them, which Windows exposes only through `netsh` and a Control Panel page that has not changed since Windows 7.
 
@@ -215,6 +229,8 @@ Four configuration surfaces Windows ships with interfaces that are worse than no
 ## 8. Files, Boot, Audio, and Inventory
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/LinkManager`, `rizonesoft/PermissionsCopier`, `rizonesoft/HashVerifier`, `rizonesoft/LongPathEnabler`, `rizonesoft/BootManager`, `rizonesoft/PageFileManager`, `rizonesoft/AudioDevices`, `rizonesoft/ColorProfiles` and `rizonesoft/SoftwareInventory` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Nine tools. **Most are one surface over one thing and are built from the items below; three are not, and are specified first.**
 
@@ -245,6 +261,8 @@ Nine tools. **Most are one surface over one thing and are built from the items b
 ## 9. Printing, Search, and Scheduled Tasks
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PrinterManager`, `rizonesoft/SearchManager` and `rizonesoft/TaskManager` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 **All three are specified before they are built.** Each replaces a Windows interface that is split across several places or is actively avoided, and none is a one-section job. This section authors their TODO files; those files are what gets built.
 

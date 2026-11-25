@@ -55,6 +55,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/UUIDGen` repository (`D:\Resolute_Bin\UUIDGen`) by its own plan.
 
+**Surface:** yes
+
 The whole point of doing the framework first is that a new tool should be cheap and correct from its first commit. This section writes that procedure down and proves it on the smallest possible candidate.
 
 **Fidelity:** the UUIDGen main window; new build against the framework's standard window, no AutoIt baseline required beyond its sample.
@@ -76,6 +78,8 @@ The whole point of doing the framework first is that a new tool should be cheap 
 ## 2. Complete Windows Repair
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/CompleteWindowsRepair` repository (`D:\Resolute_Bin\CompleteWindowsRepair`) by its own plan.
+
+**Surface:** yes
 
 The flagship intake, and the largest. It arrives with its own documentation set and a `Doors/` runtime layout that is arguably better than the shipped suite's, which makes it the right place to settle the standalone layout question.
 
@@ -102,6 +106,8 @@ The flagship intake, and the largest. It arrives with its own documentation set 
 ## 3. QuickErase and WinClean
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/QuickErase` and `rizonesoft/WinClean` repositories (`D:\Resolute_Bin\QuickErase`, `D:\Resolute_Bin\WinClean`), each by its own plan.
+
+**Surface:** yes
 
 The two destructive intakes. A secure delete is the one tool in this suite with no undo by definition, which raises the bar on confirmation and on saying so plainly.
 
@@ -143,6 +149,8 @@ The two destructive intakes. A secure delete is the one tool in this suite with 
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Indicators` and `rizonesoft/SaveDesk` repositories (`D:\Resolute_Bin\Indicators`, `D:\Resolute_Bin\SaveDesk`), each by its own plan.
 
+**Surface:** yes
+
 One small port and one genuinely new build. SaveDesk is the only candidate in this plan with no Rizonesoft source behind it, and saying so keeps it from being estimated like a port.
 
 **Fidelity:** each tool's main window against the framework's standard window. SaveDesk is a new build with no baseline.
@@ -163,6 +171,8 @@ One small port and one genuinely new build. SaveDesk is the only candidate in th
 ## 5. The Autoruns Manager and the Hosts Editor
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/StartupManager` and `rizonesoft/HostsEditor` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Startup entries, services, scheduled tasks, and shell context menu entries are the same tool four times: enumerate what the system runs, show what is enabled, toggle it, undo it. They ship as **one tool with four tabs**, because the question a user actually has is "what runs on my machine", and answering it across four separate downloads is worse rather than better.
 

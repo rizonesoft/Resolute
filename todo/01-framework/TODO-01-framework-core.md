@@ -76,6 +76,9 @@ track: F1
 
 ## 1. Application Shell and Lifecycle
 
+
+**Surface:** no
+
 Everything else in this file hangs off the shell. It decides what a tool is structurally, and getting the seam wrong here is what produced fourteen copies last time.
 
 **Fidelity:** no surface of its own. The shell constructs windows; the surfaces live in §7.
@@ -99,6 +102,9 @@ Everything else in this file hangs off the shell. It decides what a tool is stru
 
 ## 2. Settings: One Writer, One Path
 
+
+**Surface:** no
+
 This section exists because the AutoIt suite typed its settings path fourteen times and got it wrong seven times. One writer, one resolver, and no tool ever computes a settings path again.
 
 **Fidelity:** no surface of its own; the preferences dialog in §7 is the surface.
@@ -120,6 +126,9 @@ This section exists because the AutoIt suite typed its settings path fourteen ti
 **Test checkpoint:** `ctest` runs eight settings assertions green. An `.ini` written by the shipped AutoIt tool reads back identically. Mode detection is asserted per rule with the startup line quoted; portable in a read-only directory fails naming the directory. A write to a read-only target reports failure with the original intact. A fixture `.lng` migrates with its log line. All quoted.
 
 ## 3. Logging and the Log Surface
+
+
+**Surface:** yes
 
 Six of fourteen AutoIt tools write no log at all, including every browser optimizer, which terminates and restarts a user's browser silently. In the framework this is one implementation no tool can opt out of by forgetting.
 
@@ -144,6 +153,9 @@ Six of fourteen AutoIt tools write no log at all, including every browser optimi
 
 ## 4. Localization and the Pack Loader
 
+
+**Surface:** no
+
 `Firemin` has 35 language packs and three browser tools built from the same source have none. In the framework a tool cannot have fewer languages than the framework does, because it does not own the loader.
 
 **Fidelity:** no surface of its own; every surface in §7 renders through it.
@@ -165,6 +177,9 @@ Six of fourteen AutoIt tools write no log at all, including every browser optimi
 -> XREF: D01 T03 §3 -- the Language page that shows what this loader resolves and reports
 
 ## 5. Update Check and Consolidation Announcement
+
+
+**Surface:** yes
 
 The update mechanism already works and its file format is already deployed to users. What it cannot do is tell somebody their product has been consolidated into another one, which four retiring products need it to do.
 
@@ -189,6 +204,9 @@ The update mechanism already works and its file format is already deployed to us
 
 ## 6. Elevation and Its Refusal Path
 
+
+**Surface:** yes
+
 Every AutoIt tool requests elevation at startup and then assumes it holds for the session. None re-checks at the action. This section puts the check where the damage would happen.
 
 **Fidelity:** the refusal notice, reusing the shared message dialog in `docs/captures/house-style/`. No new dialog.
@@ -211,6 +229,9 @@ Every AutoIt tool requests elevation at startup and then assumes it holds for th
 -> XREF: D01 T03 §6 -- the refusal notice this section shows
 
 ## 7. Adopt the UI Library and Its Surfaces
+
+
+**Surface:** yes
 
 Most of this section already exists. `shared/resolute-ui` is 6,865 lines of Direct2D and DirectWrite carrying theme, typography, DPI, animation, icons, and six controls, and it renders the launcher today at 1.39 MB fully static. What it does **not** have is an About dialog, a preferences host, or any binding to the settings and localization layers built in §2 and §4.
 
@@ -256,6 +277,9 @@ This section connects the two, and it is adoption rather than construction. DPI 
 
 ## 8. Extend the UI Library for the Tools
 
+
+**Surface:** yes
+
 The library has six controls, built for a launcher that browses and launches things. The repair tools need surfaces it does not have: a per-item result list that reconciles, a progress surface, and the standard message and confirmation dialogs every destructive action goes through.
 
 This section is where those are added **to the library**, not to a tool. Getting that wrong is how the AutoIt suite grew fourteen private progress bars.
@@ -278,6 +302,9 @@ This section is where those are added **to the library**, not to a tool. Getting
 
 ## 9. Standalone Proof in an Empty Folder
 
+
+**Surface:** no
+
 Every tool is distributed on its own. This section proves the framework did not quietly introduce a dependency on a suite install, which is the failure that would otherwise surface only after shipping.
 
 **Fidelity:** no surface of its own; this section re-drives the surfaces from §7 in a different environment.
@@ -297,6 +324,9 @@ Every tool is distributed on its own. This section proves the framework did not 
 **Test checkpoint:** A built tool alone in an empty directory starts, localizes, shows About, opens preferences, and checks for updates, all captured. A file-system trace shows no write outside its own folder. The machine has no `Resolute/` directory during the run. The harness assertion fails when a surface reaches outside. All quoted.
 
 ## 10. Crash Handling and Single Instance
+
+
+**Surface:** yes
 
 Two lifecycle guarantees the plan assumed and never assigned. Both matter more here than in ordinary software, because these tools are running on a machine that is **already broken** and several of them are mid-way through changing a registry or an ACL when something goes wrong.
 
@@ -326,6 +356,9 @@ Two lifecycle guarantees the plan assumed and never assigned. Both matter more h
 
 ## 11. Command Line and Exit Codes
 
+
+**Surface:** no
+
 Every tool in this suite is something an IT administrator would want to run across fifty machines from a script, and today the plan gives them no way to. A repair tool that can only be driven by a human is half a product for that audience.
 
 **Fidelity:** no surface of its own; the command line is the surface, and `--help` is its documentation.
@@ -353,6 +386,8 @@ Every tool in this suite is something an IT administrator would want to run acro
 
 > **Moved:** 2026-09-23 to todo/06-distro-release/TODO-01-build-and-release.md (operator instruction); worked there as `D06 T01 §17` by that file's owner.
 
+**Surface:** no
+
 **Why it left** (groom 2026-09-23, operator decision). This section renders rows from the `D06 T01 §10` identity registry, and `D06 T01` gates on the whole of `D04 T01`, which gates on the whole of this file. Sitting here it closed a loop no row could ever break: `D04 T01 §1` waited on this file, this section waited on `D06 T01 §10`, and `D06 T01 §10` waited on `D04 T01 §1`. Every domain that gates on this file (`D01 T02`, `D02 T01`, `D03 T01`, `D04 T01`, `D05 T01`, `D08 T01`) inherited the stall. The same whole-TODO gate moved `D00 T01 §7` to `D06` on 2026-09-17.
 
 **What went with it**, so nothing was lost: every item, the checkpoint, the Fidelity, Job, Treatment, and Chrome lines, and both operator confirmations of 2026-09-19. The framework still owns the dialog's code under `src/framework/ui/` per `AGENTS.md`; `D06 T01 §17` edits it there, and `D01 T01 §7` keeps the descriptor-driven About the tools ship with first.
@@ -372,6 +407,8 @@ Every tool in this suite is something an IT administrator would want to run acro
 
 > **Moved:** 2026-09-23 to todo/06-distro-release/TODO-01-build-and-release.md (operator instruction); worked there as `D06 T01 §18` by that file's owner.
 
+**Surface:** no
+
 **Why it left** (groom 2026-09-23, operator decision). This section renders rows from the `D06 T01 §10` identity registry through the `D06 T01 §14` surface map (the same registry-and-pipeline layer), and `D06 T01` gates on the whole of `D04 T01`, which gates on the whole of this file. Sitting here it closed a loop no row could ever break: `D04 T01 §1` waited on this file, this section waited on `D06 T01 §10`, and `D06 T01 §10` waited on `D04 T01 §1`. Every domain that gates on this file (`D01 T02`, `D02 T01`, `D03 T01`, `D04 T01`, `D05 T01`, `D08 T01`) inherited the stall. The same whole-TODO gate moved `D00 T01 §7` to `D06` on 2026-09-17.
 
 **What went with it**, so nothing was lost: every item, the checkpoint, the Fidelity, Job, Treatment, and Chrome lines, and both operator confirmations of 2026-09-19. The framework still owns the dialog's code under `src/framework/ui/` per `AGENTS.md`; `D06 T01 §18` edits it there, and `D01 T01 §7` keeps the descriptor-driven About the tools ship with first.
@@ -385,6 +422,9 @@ Every tool in this suite is something an IT administrator would want to run acro
 **Test checkpoint:** Moved with the section. `D06 T01 §18` carries it.
 
 ## 14. Embedded Dataset Loader
+
+
+**Surface:** no
 
 The framework runtime half of the reference-data platform: tools declare datasets through the `D00 T06 §5` contract, and this loader opens them from the embedded store, answers entry queries, and reports versions. No tool reads the embedded bytes directly; a second loader is a defect.
 

@@ -90,6 +90,30 @@ REQUIRES_REASON_SEP = " -- "
 # `**Manual:** operator-only -- <reason>` travels with `**Requires:** operator`.
 MANUAL_BLOCK_RE = re.compile(r"^\*\*Manual:\*\*\s*(?P<body>.*?)\s*$")
 MANUAL_ALLOWED = ("operator-only",)
+# `**Surface:** yes|no` and the four fields `yes` requires (Conclave-SDK model).
+SURFACE_FIELD_RE = re.compile(r"^(?:> )?\*\*(?P<name>Surface|Fidelity|Job|Treatment|Chrome):\*\*(?:[ \t]*(?P<value>.*))?$")
+SURFACE_ALLOWED = ("yes", "no")
+SURFACE_REQUIRED = ("Fidelity", "Job", "Treatment", "Chrome")
+SURFACE_BASELINE_NAME = ".surface-baseline"
+SURFACE_REF_RE = re.compile(r"^D\d{2} T\d{2} §[1-9]\d*$")
+
+
+def load_surface_baseline() -> tuple[list[str], list[str]]:
+    """Pre-migration stamped refs exempt from `**Surface:**` (shrink-only)."""
+    path = TODO_DIR / SURFACE_BASELINE_NAME
+    if not path.is_file():
+        return [], []
+    refs: list[str] = []
+    bad: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if SURFACE_REF_RE.fullmatch(line):
+            refs.append(line)
+        else:
+            bad.append(line)
+    return refs, bad
 
 
 def detect_context(platform: str | None = None, environ=None) -> set[str]:
@@ -164,6 +188,7 @@ class Section:
     manual_raw: str | None = None
     # `> **Moved:**` body: the open work lives in the file it names; ready and plan skip it.
     moved: str = ""
+    surface_fields: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def items_total(self) -> int:
@@ -332,6 +357,9 @@ def parse_todo(path: Path) -> Todo:
                 values = [v.strip() for v in values_part.split(",") if v.strip()]
                 current.requires = [v for v in values if v in REQUIRES_ALLOWED]
                 current.requires_unknown = [v for v in values if v not in REQUIRES_ALLOWED]
+            sf = SURFACE_FIELD_RE.match(line.rstrip())
+            if sf:
+                current.surface_fields.setdefault(sf.group("name"), []).append((sf.group("value") or "").strip())
 
         if "-> XREF:" in line:
             todo.xrefs.append(line.split("-> XREF:", 1)[1].strip())
@@ -470,6 +498,26 @@ def problems(todos: list[Todo]) -> list[str]:
     g = Graph(todos)
     out: list[str] = []
     seen_ids: dict[str, Todo] = {}
+    all_sections = {t.ref(num): (t, num, s) for t in todos for num, s in t.sections.items()}
+    base_refs, bad_base = load_surface_baseline()
+    for bad in bad_base:
+        out.append(f"todo/{SURFACE_BASELINE_NAME}: {bad!r} is not a 'DNN TNN §N' ref")
+    exempt_surface: set[str] = set()
+    for ref in base_refs:
+        if ref in exempt_surface:
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: duplicate ref {ref}")
+            continue
+        if ref not in all_sections:
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} names no live section")
+            continue
+        _bt, _bnum, bsec = all_sections[ref]
+        if bsec.status != "x":
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} is open; baseline covers pre-migration stamped sections only")
+            continue
+        if bsec.surface_fields.get("Surface"):
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} already carries **Surface:**; remove it from the baseline")
+            continue
+        exempt_surface.add(ref)
     for t in todos:
         out += [f"{t.path}: {e}" for e in t.fm_errors]
         for fld in ("id", "status", "title"):
@@ -541,6 +589,26 @@ def problems(todos: list[Todo]) -> list[str]:
                 target = moved_target(s.moved)
                 if not target or not (TODO_DIR.parent / target).is_file():
                     out.append(f"{where} has a Moved: marker that names no existing file ({s.moved[:80]!r})")
+            ref = t.ref(num)
+            surf_vals = s.surface_fields.get("Surface", [])
+            if ref not in exempt_surface:
+                if not surf_vals:
+                    out.append(f"{where} has no '**Surface:**' line")
+                elif len(surf_vals) > 1:
+                    out.append(f"{where} has duplicate '**Surface:**' lines")
+                elif not surf_vals[0]:
+                    out.append(f"{where} has empty '**Surface:**' value")
+                elif surf_vals[0] not in SURFACE_ALLOWED:
+                    out.append(f"{where} has '**Surface:**' {surf_vals[0]!r}, must be 'yes' or 'no'")
+                elif surf_vals[0] == "yes":
+                    for fld in SURFACE_REQUIRED:
+                        vals = s.surface_fields.get(fld, [])
+                        if not vals:
+                            out.append(f"{where} is '**Surface:** yes' without '**{fld}:**'")
+                        elif len(vals) > 1:
+                            out.append(f"{where} has duplicate '**{fld}:**' lines")
+                        elif not vals[0]:
+                            out.append(f"{where} has empty '**{fld}:**' value")
             for raw in s.depends_on:
                 r = g.resolve_ref(raw, t)
                 if r is None:
@@ -1166,6 +1234,8 @@ title: "TODO-01 -- Alpha"
 
 ## 1. First
 
+**Surface:** no
+
 - [x] Build it. -> XREF: D01 T01 §1
 
 **Test checkpoint:** `dotnet test` green.
@@ -1175,11 +1245,15 @@ title: "TODO-01 -- Alpha"
 
 ## 2. Second
 
+**Surface:** no
+
 - [ ] Build it.
 
 **Test checkpoint:** green.
 
 ## 3. Third
+
+**Surface:** no
 
 - [ ] Build it.
 
@@ -1208,11 +1282,15 @@ title: "TODO-01 -- Beta"
 
 ## 1. Beta one
 
+**Surface:** no
+
 - [ ] Build it. -> XREF: D00 T01 §1
 
 **Test checkpoint:** green.
 
 ## 2. Beta two
+
+**Surface:** no
 
 > **Moved:** worked in todo/01-app/TODO-01-beta.md
 
@@ -1349,13 +1427,52 @@ def cmd_self_test(_args) -> int:
             check("missing from index", any("not listed in" in p for p in problems(load_todos())), True)
             def sized(total: int) -> str:
                 return FIXTURE_A.replace("## Verification", "".join(
-                    f"## {n}. S{n}\n\n- [ ] x\n\n**Test checkpoint:** g.\n\n" for n in range(4, total + 1)
+                    f"## {n}. S{n}\n\n**Surface:** no\n\n- [ ] x\n\n**Test checkpoint:** g.\n\n" for n in range(4, total + 1)
                 ) + "## Verification").replace(
                     "|   3   |   §3    | Third | D01 T01 §1 |  [ ]   |",
                     "|   3   |   §3    | Third | D01 T01 §1 |  [ ]   |\n" + "\n".join(f"| {n} | §{n} | S{n} | -- | [ ] |" for n in range(4, total + 1)),
                 )
             red("section cap", "over the 55 cap", sized(56))
             check("a file at the cap is valid", any("cap" in p for p in found(sized(55))), False)
+
+            # Surface validation (plain + quoted forms, four required lines, and ref-pinned baseline).
+            red("missing Surface on open section", "has no '**Surface:**' line",
+                FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n"))
+            red("missing Surface on newly stamped section", "has no '**Surface:**' line",
+                FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
+            red("invalid Surface value", "must be 'yes' or 'no'",
+                FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n\n**Surface:** maybe\n"))
+            red("empty Surface value", "has empty '**Surface:**' value",
+                FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n\n**Surface:**\n"))
+            red("duplicate Surface line", "has duplicate '**Surface:**' lines",
+                FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n\n**Surface:** no\n**Surface:** no\n"))
+            full_surface = (
+                "## 2. Second\n\n**Surface:** yes\n"
+                "**Fidelity:** DESIGN.md\n**Job:** show dialog\n**Treatment:** native layout\n**Chrome:** standard frame\n"
+            )
+            check("complete Surface: yes validates", found(FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", full_surface)), [])
+            quoted_surface = (
+                "## 2. Second\n\n> **Surface:** yes\n"
+                "> **Fidelity:** DESIGN.md\n> **Job:** show dialog\n> **Treatment:** native layout\n> **Chrome:** standard frame\n"
+            )
+            check("quoted Surface: yes validates", found(FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", quoted_surface)), [])
+            check("quoted Surface: no validates", found(FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n\n> **Surface:** no\n")), [])
+            for fld in SURFACE_REQUIRED:
+                red(f"Surface: yes without {fld}", f"without '**{fld}:**'",
+                    FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", re.sub(rf"\*\*{fld}:\*\*[^\n]*\n", "", full_surface)))
+                red(f"Surface: yes empty {fld}", f"has empty '**{fld}:**' value",
+                    FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", re.sub(rf"\*\*{fld}:\*\*[^\n]*\n", f"**{fld}:**\n", full_surface)))
+                red(f"Surface: yes duplicate {fld}", f"has duplicate '**{fld}:**' lines",
+                    FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", full_surface + f"**{fld}:** extra\n"))
+            base_file = root / SURFACE_BASELINE_NAME
+            base_file.write_text("D00 T01 §1\n", encoding="utf-8")
+            check("baselined stamped section validates without Surface",
+                  found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
+            red("baselined stamped section with Surface is stale", "already carries **Surface:**", FIXTURE_A)
+            base_file.write_text("D00 T01 §2\n", encoding="utf-8")
+            red("open section in Surface baseline is refused", "is open; baseline covers pre-migration stamped sections only",
+                FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n"))
+            base_file.unlink()
 
             # plan --sync then --check.
             write()

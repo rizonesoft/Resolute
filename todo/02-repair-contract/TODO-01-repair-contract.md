@@ -58,6 +58,9 @@ track: F2
 
 ## 1. The Repair Item and the Run Loop
 
+
+**Surface:** no
+
 The contract's whole value is that a tool declares items and the loop does the rest. If a tool can write its own loop, the contract is advisory, and an advisory contract is how the AutoIt suite ended up with seven different answers to the same question.
 
 **Fidelity:** no surface of its own. The loop orchestrates; §3 owns the surface.
@@ -85,6 +88,9 @@ The contract's whole value is that a tool declares items and the loop does the r
 
 ## 2. Diagnose Before Repair
 
+
+**Surface:** yes
+
 Presenting a user with a checklist and letting them guess is the current behavior, and it is how a repair tool fixes one machine and breaks another. Diagnosing first means only the applicable repairs are offered.
 
 **Fidelity:** the result list, against `docs/captures/house-style/`.
@@ -108,6 +114,9 @@ Presenting a user with a checklist and letting them guess is the current behavio
 
 ## 3. Per-Item Result and the Surface
 
+
+**Surface:** yes
+
 A repair run that reports "done" tells a user nothing and tells a support reader less. Per item, with a reason, is the difference between a tool people trust and a tool people run twice hoping.
 
 **Fidelity:** the result list, against `docs/captures/house-style/`.
@@ -128,6 +137,9 @@ A repair run that reports "done" tells a user nothing and tells a support reader
 -> XREF: D01 T03 §7 -- the string audit that cuts the AutoIt closing-line keys this section replaces
 
 ## 4. Restore Record and Undo
+
+
+**Surface:** yes
 
 The part users actually need and the part nobody builds. A repair with no reverse is a support call, and the AutoIt suite has seven of them.
 
@@ -166,6 +178,9 @@ The part users actually need and the part nobody builds. A repair with no revers
 
 ## 5. Transcript the User Can Carry
 
+
+**Surface:** yes
+
 A repair result is the one thing in this suite a user genuinely wants to keep: to send to a forum, to attach to a support mail, to compare after a reboot.
 
 **Fidelity:** the export dialog, reusing the framework's file dialog. No new dialog.
@@ -184,6 +199,9 @@ A repair result is the one thing in this suite a user genuinely wants to keep: t
 **Test checkpoint:** A fixture run exports a transcript whose content matches the rendered result list. An export to a read-only target reports failure. The file opens readably in a plain text editor, captured. The transcript names its restore record.
 
 ## 6. One Log Line Per Action and Per Refusal
+
+
+**Surface:** no
 
 The audit trail. The AutoIt suite has six tools that write nothing at all, so this is the section that makes "what did this tool do to my machine" answerable.
 

@@ -52,6 +52,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` repository (`D:\Resolute_Bin\ComIntRep`) by its own plan.
 
+**Surface:** no
+
 All 14 dispatched repairs (`_ProcessSelectedOption` cases 0-13, `ComIntRep.au3:1640-1669`), each with its source lines, exact commands and writes, areas touched, and a reversibility verdict: reversible (mechanism named), partial (what restores and what does not), or none (what the user is told instead, on the surface). The repair contract's restore record is built from these verdicts, not invented at build time.
 
 Recorded dead code, cut with reason here: `_RepairNeroUpdate` (`:2287`, never dispatched and its body fully commented), `_RepairWorkGroups` (`:1482`), `_InstallIP6` (`:1464`), and `_UnInstallIP6` (`:1473`, all three defined but never called); the XP/2003 branches (below the Windows 10 1809 floor); the commented inner-repair calls (`:2219-2221`, `:1753-1758`).
@@ -74,6 +76,8 @@ Recorded dead code, cut with reason here: `_RepairNeroUpdate` (`:2287`, never di
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` repository (`D:\Resolute_Bin\ComIntRep`) by its own plan.
 
+**Surface:** no
+
 Every ComIntRep window, control, string, setting, sound, and shipped file, with `file:line`, mapped to framework, repair contract, or tool code. The main window (`:613`): heading, warning subheading, Select All checkbox (`:775`, commented-out save-selection checkbox beside it, cut as dead while `_SaveSelection`/`_LoadSelection` persist silently), 14 repair checkboxes generated in a loop (`:784`), the pushlike extender (`:811`), the info Edit pane (`_ShowRepairInfo`), Go/Go-Stop button (`:814`), status list, donate strip, update animation. Five menus (`:618-623`): File (Event Viewer, Preferences, Logging submenu with IP-reset log, 4-item Export submenu, Reboot, Close), Maintenance (create restore point), Troubleshoot (10 MS diagnostics, speed-test URL, router-passwords URL), Tools (RDP, IE properties, and the three dead items whose functions are never called, cut), Help (standard plus Donate). Preferences (`:2881`, 450x500, four tabs: the three framework pages plus the tool page with backup-data and export-IP checkboxes `:2891-2893`).
 
 **Fidelity:** no surface of its own; this section is the record the build renders from.
@@ -92,6 +96,8 @@ Every ComIntRep window, control, string, setting, sound, and shipped file, with 
 ## 3. Distribution Completeness
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` repository (`D:\Resolute_Bin\ComIntRep`) by its own plan.
+
+**Surface:** yes
 
 Everything that makes the ported tool shippable: settings migration, 16 packs, docs, icon, installer and update entries, About, F1, guide page, tests, and conformance. Runs after `D04 T01 §2` proves parity on the core.
 
@@ -118,6 +124,8 @@ Everything that makes the ported tool shippable: settings migration, 16 packs, d
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` repository (`D:\Resolute_Bin\ComIntRep`) by its own plan.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The AutoIt tool runs each command and logs its output; nothing checks the repair worked. This section adds per-repair verification (after each repair, read back its effect: service states, key values, file states) and a per-item outcome (verified, already correct, failed with reason) in the result list. Pure reads plus display: the frozen effect is untouched.
 
 Competitor context (source-based, hands-on owed at build): Tweaking.com Windows Repair (v4.x) ships an overlapping repair set (firewall, IE, hosts file, Windows Update, Winsock) with presets and post-repair custom scripts ([source](https://www.neowin.net/news/windows-repair-192/)); Complete Windows Repair is this tool's own bundled successor; the built-in Windows troubleshooters (which this tool links to) diagnose without fixing deeply. None verifies per repair readably. This tool beats all three on honesty: every repair reports what it proved, not just what it ran.
@@ -143,6 +151,8 @@ Competitor context (source-based, hands-on owed at build): Tweaking.com Windows 
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` repository (`D:\Resolute_Bin\ComIntRep`) by its own plan.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The AutoIt `Info_01` text recommends a System Restore Point but offers no action; the Maintenance menu buries the creation three clicks away. This section offers one-click restore-point creation before Go runs, with a do-not-ask-again rule. PromptOnly UX around the effect: the frozen repairs are untouched.
 
 **Fidelity:** the pre-repair offer, through the framework message layer; no new dialog.
@@ -163,6 +173,8 @@ Competitor context (source-based, hands-on owed at build): Tweaking.com Windows 
 ## 6. Opt-In Completion Chime
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` repository (`D:\Resolute_Bin\ComIntRep`) by its own plan.
+
+**Surface:** yes
 
 **Deliberate new behavior.** The AutoIt tool autoplays `Welcome.wav` on start and `Complete.wav` on finish. Autoplay audio is cut (§2); this section restores the finish signal as an opt-in chime, off by default, replaying the shipped `Complete.wav` bytes. Sound only, after the effect: the frozen repairs are untouched.
 

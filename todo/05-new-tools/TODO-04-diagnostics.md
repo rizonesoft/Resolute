@@ -51,6 +51,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ChangeJournal` repository (`D:\Resolute_Bin\ChangeJournal`) by its own plan.
 
+**Surface:** yes
+
 "My machine was fine last week" is the most common sentence in any support conversation, and nothing on Windows can answer it. This tool records what the machine looked like and shows what changed since.
 
 **Fidelity:** the snapshot list and the difference view, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -73,6 +75,8 @@ track: P3
 ## 2. Repair History
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RepairHistory` repository (`D:\Resolute_Bin\RepairHistory`) by its own plan.
+
+**Surface:** yes
 
 Nobody else can build this. It exists only because every tool in this suite writes a restore record through one contract, which means the suite can show a user everything it has ever done to their machine, in one place, and let them reverse any of it.
 
@@ -97,6 +101,8 @@ Nobody else can build this. It exists only because every tool in this suite writ
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/SleepWakeDiagnostics` repository (`D:\Resolute_Bin\SleepWakeDiagnostics`) by its own plan.
 
+**Surface:** yes
+
 `powercfg` already knows why a machine will not sleep and what woke it. It has never had a face, and the three questions it answers are among the most common and most infuriating a user has.
 
 **Fidelity:** the diagnostic result and the wake-source list, against `DESIGN.md`.
@@ -119,6 +125,8 @@ Nobody else can build this. It exists only because every tool in this suite writ
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/BootTimeAnalyzer` repository (`D:\Resolute_Bin\BootTimeAnalyzer`) by its own plan.
 
+**Surface:** yes
+
 Task Manager grades startup apps "High", "Medium", or "Low" and says nothing about drivers or services. Real boot tracing exists but is developer-grade. In between is where every user with a slow machine actually lives.
 
 **Fidelity:** the boot timeline and the contributor list, against `DESIGN.md`.
@@ -139,6 +147,8 @@ Task Manager grades startup apps "High", "Medium", or "Low" and says nothing abo
 ## 5. Why Is This Denied
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/WhyIsThisDenied` repository (`D:\Resolute_Bin\WhyIsThisDenied`) by its own plan.
+
+**Surface:** yes
 
 Windows says access is denied, or that a setting is managed, and then refuses to say why. Six different mechanisms can produce that, and no tool checks all six.
 
@@ -161,6 +171,8 @@ Windows says access is denied, or that a setting is managed, and then refuses to
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PendingRebootInspector` repository (`D:\Resolute_Bin\PendingRebootInspector`) by its own plan.
 
+**Surface:** yes
+
 Windows demands a restart, the user restarts, and Windows demands a restart again. The flags that cause this are scattered, obscure, and sometimes stale.
 
 **Fidelity:** the pending-operation list, against `DESIGN.md`.
@@ -180,6 +192,8 @@ Windows demands a restart, the user restarts, and Windows demands a restart agai
 ## 7. Activation and Network Share Diagnostics
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ActivationDiagnostics` and `rizonesoft/ShareDiagnostics` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Two small tools, grouped because each is a single explanatory surface over one opaque system facility.
 

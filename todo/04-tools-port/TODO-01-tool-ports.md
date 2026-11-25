@@ -60,6 +60,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Ownership` repository (`D:\Resolute_Bin\Ownership`) by its own plan.
 
+**Surface:** yes
+
 `Ownership` is roughly 77 lines of real logic on top of 1,556 lines of framework, which makes it the cheapest possible proof that the framework and the repair contract actually work together on a real product. If the architecture is wrong, it is wrong here, cheaply.
 
 **Fidelity:** the Ownership main window and its result list, against `docs/captures/house-style/` and a pre-change capture of the shipped build.
@@ -123,6 +125,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/ComIntRep` and `rizonesoft/PixRepair` repositories (`D:\Resolute_Bin\ComIntRep`, `D:\Resolute_Bin\PixRepair`), each by its own plan.
 
+**Surface:** yes
+
 > [!IMPORTANT]
 > **Groomed 2026-09-17. This section claimed five tools and owns two, because three of them are ported by its own dependents.**
 >
@@ -174,6 +178,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Firemin` repository (`D:\Resolute_Bin\Firemin`) by its own plan.
 
+**Surface:** yes
+
 Four byte-identical 2,389-line scripts become one tool with a browser picker. `Firemin` is the surviving brand and carries its 35 language packs forward.
 
 **Fidelity:** the Firemin main window against its pre-change capture; the browser picker is a new surface with no baseline.
@@ -197,6 +203,8 @@ Four byte-identical 2,389-line scripts become one tool with a browser picker. `F
 ## 4. Drive Repair: USBRepair and DVDRepair Merged
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/DriveRepair` repository (`D:\Resolute_Bin\DriveRepair`) by its own plan.
+
+**Surface:** yes
 
 Two tools with near-identical shape become one. Neither can be fully proven without hardware, which is what the `Needs:` line is for: the row makes progress on the no-device path and parks on the rest.
 
@@ -224,6 +232,8 @@ Two tools with near-identical shape become one. Neither can be fully proven with
 ## 5. MemBoost and BiosCodes
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/MemBoost` repository (`D:\Resolute_Bin\MemBoost`) by its own plan. Its BiosCodes half left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite.
+
+**Surface:** yes
 
 The two tools that consume the framework but not the repair contract: one trims memory, one looks up a code. Both currently write no log at all.
 

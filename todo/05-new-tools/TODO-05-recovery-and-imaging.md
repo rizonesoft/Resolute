@@ -70,6 +70,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Undelete` repository (`D:\Resolute_Bin\Undelete`) by its own plan.
 
+**Surface:** no
+
 A file system's on-disk layout is documented and its structures are facts. A deleted MFT record is one whose in-use flag is clear; a deleted FAT directory entry begins with `0xE5`. None of that belongs to anyone, and this section implements it from the specifications rather than from somebody's C#.
 
 It also makes the engine structurally incapable of writing to the volume it reads.
@@ -106,6 +108,8 @@ It also makes the engine structurally incapable of writing to the volume it read
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/Undelete` repository (`D:\Resolute_Bin\Undelete`) by its own plan.
 
+**Surface:** yes
+
 The straightforward half, once §1 exists. It competes with well-established free tools, so it earns its place by being the one already installed when the user needs it, and by being honest about what it cannot do.
 
 **Fidelity:** the scan result list, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -126,6 +130,8 @@ The straightforward half, once §1 exists. It competes with well-established fre
 ## 3. Erase Verification
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/EraseVerification` repository (`D:\Resolute_Bin\EraseVerification`) by its own plan.
+
+**Surface:** yes
 
 The reason this port is worth making. `QuickErase` claims a file is unrecoverable; this proves it. No comparable suite ships a secure-erase tool that can verify its own claim, and running the recovery engine over an erased target is the only honest way to make one.
 
@@ -151,6 +157,8 @@ The reason this port is worth making. `QuickErase` claims a file is unrecoverabl
 ## 4. Rescue Imaging
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RescueImaging` repository (`D:\Resolute_Bin\RescueImaging`) by its own plan.
+
+**Surface:** yes
 
 Tools that write images to healthy drives are numerous and good. Reading an image **off** a drive that is failing is a different job, far less served on Windows, and it is the one that matters at the moment Disk Health says the disk is dying.
 

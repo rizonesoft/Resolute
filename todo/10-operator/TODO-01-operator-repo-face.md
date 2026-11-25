@@ -47,6 +47,9 @@ track: N0
 
 ## 1. About Bar, Topics, Social Preview
 
+
+**Surface:** no
+
 > **OPERATOR-ONLY:** no agent runner takes this row; the operator works it from this file with the click paths below, starting from `https://github.com/rizonesoft/Resolute`.
 
 The repo face quotes the README: the description is the `D00 T05 §2` one-liner, topics name what the suite is, and the social preview shows the app. Proof comes back into the repo because Settings pages are not public evidence on their own.
@@ -63,6 +66,9 @@ The repo face quotes the README: the description is the `D00 T05 §2` one-liner,
 
 ## 2. Branch Protection With Required Checks
 
+
+**Surface:** no
+
 > **OPERATOR-ONLY:** no agent runner takes this row; the operator works it from this file with the click paths below, starting from `https://github.com/rizonesoft/Resolute`.
 
 The `main` branch requires the real checks before merge, with force-push blocked. Check names are collected from a live Actions run, never guessed, because a guessed name guards nothing. Proof is the rule screenshot since rules are not public.
@@ -78,6 +84,9 @@ The `main` branch requires the real checks before merge, with force-push blocked
 
 ## 3. Cold-Reader Taste Pass
 
+
+**Surface:** no
+
 > **OPERATOR-ONLY:** no agent runner takes this row; the operator works it with fresh eyes and no repo knowledge beyond the README.
 
 A clean machine follows the README quick start verbatim, and every surprise becomes an issue or the pass records an explicit dated no-gaps line. The pass assumes zero GitHub knowledge of the repo: the README is the whole map.
@@ -91,6 +100,9 @@ A clean machine follows the README quick start verbatim, and every surprise beco
 -> XREF: D00 T05 §2 -- the README this pass proofs
 
 ## 4. Demo Clip Recorded and Embedded
+
+
+**Surface:** no
 
 > **OPERATOR-ONLY:** no agent runner takes this row; the operator records, uploads, and embeds from this file.
 

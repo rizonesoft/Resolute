@@ -53,6 +53,9 @@ track: P1
 
 ## 1. Launcher on the Framework
 
+
+**Surface:** yes
+
 The launcher is the first product built on the framework, so it is where the framework's seam is proven against something real rather than a fixture.
 
 **Fidelity:** the launcher main window, against `docs/captures/house-style/` and a pre-change capture of the shipped 23.2 build.
@@ -72,6 +75,9 @@ The launcher is the first product built on the framework, so it is where the fra
 
 ## 2. Tool Discovery and the Tool List
 
+
+**Surface:** yes
+
 A launcher that lists tools it cannot start, or omits tools that are there, is worse than no launcher. Discovery has to be honest about what it found.
 
 **Fidelity:** the tool list, against `docs/captures/house-style/`.
@@ -89,6 +95,9 @@ A launcher that lists tools it cannot start, or omits tools that are there, is w
 **Test checkpoint:** Removing a tool's executable moves it to not-found. Versions are read from the executables, proven by changing one. A retired product renders its successor. The filter narrows and restores. The list is captured under `docs/captures/runs/`.
 
 ## 3. Launch, Failure Reporting, and Elevation
+
+
+**Surface:** yes
 
 The launcher starts tools that need administrator rights. What it does when that is declined is the whole of this section, and the AutoIt launcher does not handle it.
 
@@ -110,6 +119,9 @@ The launcher starts tools that need administrator rights. What it does when that
 
 ## 4. Windows System Locations
 
+
+**Surface:** yes
+
 The importable half of `WinPower`. A repair session constantly needs Device Manager, Control Panel items, and the all-tasks view, and hunting for them through a redesigned Settings app is a real cost.
 
 **Fidelity:** new surface, no baseline in the C++ suite; match the framework's list surface.
@@ -129,6 +141,9 @@ The importable half of `WinPower`. A repair session constantly needs Device Mana
 
 ## 5. Suite Log Viewer
 
+
+**Surface:** yes
+
 Fourteen tools write logs. One place to read them is the difference between a support conversation that takes five minutes and one that takes an hour.
 
 **Fidelity:** the log viewer, against `docs/captures/house-style/`.
@@ -146,6 +161,9 @@ Fourteen tools write logs. One place to read them is the difference between a su
 **Test checkpoint:** Logs from three tools render in one view. Each filter narrows and restores. Missing, empty, and malformed logs each produce a stated result. An export matches the rendered view, quoted.
 
 ## 6. Symptom Routing
+
+
+**Surface:** yes
 
 Fifty tools is past the point where anyone browses a list. The question a user actually arrives with is never "which tool?", it is **"my machine does X"**, and an alphabetical grid answers the wrong question.
 

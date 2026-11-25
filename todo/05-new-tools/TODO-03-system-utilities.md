@@ -58,6 +58,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RestorePointManager` repository (`D:\Resolute_Bin\RestorePointManager`) by its own plan.
 
+**Surface:** yes
+
 This is infrastructure before it is a tool. Every repair-contract run in the suite gains the option to create a restore point first, which is a second undo layer beneath the per-item restore record, and it is the only thing that helps when a repair breaks something the record cannot describe: a driver that will not load, a service that will not start.
 
 **Fidelity:** the restore point list and the creation dialog, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -82,6 +84,8 @@ This is infrastructure before it is a tool. Every repair-contract run in the sui
 ## 2. Driver Manager: Backup and Rollback
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/DriverManager` repository (`D:\Resolute_Bin\DriverManager`) by its own plan.
+
+**Surface:** yes
 
 Drivers break Windows more often than anything else this suite touches, and `pnputil` is the only built-in answer.
 
@@ -111,6 +115,8 @@ Drivers break Windows more often than anything else this suite touches, and `pnp
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/DiskHealth` repository (`D:\Resolute_Bin\DiskHealth`) by its own plan.
 
+**Surface:** yes
+
 Nothing in the suite answers the question a worried user actually has. Drive Repair handles removable media and PixRepair handles the screen; the disk holding everything they own has no owner.
 
 **Fidelity:** the drive list and the health detail, against `DESIGN.md`.
@@ -133,6 +139,8 @@ Nothing in the suite answers the question a worried user actually has. Drive Rep
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/CrashDecoder` repository (`D:\Resolute_Bin\CrashDecoder`) by its own plan.
 
+**Surface:** yes
+
 The sibling to `BiosCodes`, and it completes a story the suite half-tells: `BiosCodes` is for a machine that will not POST, this is for one that boots and then dies.
 
 **Fidelity:** the crash list and the decoded detail, against `DESIGN.md` and the `BiosCodes` surface it parallels.
@@ -153,6 +161,8 @@ The sibling to `BiosCodes`, and it completes a story the suite half-tells: `Bios
 ## 5. File Unlocker
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/FileUnlocker` repository (`D:\Resolute_Bin\FileUnlocker`) by its own plan.
+
+**Surface:** yes
 
 Windows tells a user their file is open in another program and then refuses to say which. This tool answers that, and it is the kind of small thing people remember a suite for.
 
@@ -176,6 +186,8 @@ Windows tells a user their file is open in another program and then refuses to s
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/SystemReport` repository (`D:\Resolute_Bin\SystemReport`) by its own plan.
 
+**Surface:** yes
+
 The support workflow made real: instead of twenty questions in a forum thread, the user attaches one file.
 
 **Fidelity:** the report preview and the export, against `DESIGN.md`.
@@ -197,6 +209,8 @@ The support workflow made real: instead of twenty questions in a forum thread, t
 ## 7. Battery Health, Boot Options, and File Associations
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/BatteryHealth`, `rizonesoft/BootOptions` and `rizonesoft/FileAssociationRepair` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Three small tools grouped because each is a single surface over a single system facility, and separating them into three sections would be ceremony rather than clarity.
 
@@ -221,6 +235,8 @@ Three small tools grouped because each is a single surface over a single system 
 ## 8. Policy Inspector and Attribute Repair
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/PolicyInspector` and `rizonesoft/AttributeRepair` repositories (under `D:\Resolute_Bin`), each by its own plan.
+
+**Surface:** yes
 
 Two tools that exist because nothing else does. Neither is a big build; both answer a question a user currently cannot get answered anywhere.
 

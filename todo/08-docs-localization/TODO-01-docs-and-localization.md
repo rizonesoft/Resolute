@@ -62,6 +62,9 @@ track: D1
 
 ## 1. The Documentation Contract
 
+
+**Surface:** no
+
 A documentation set is currently whatever each tool happened to acquire. This section defines what one **is**, and generates every part of it that should never be typed by a human.
 
 The templates already exist at `resolute_au3/SDK/Concrete/ReBar/Templates/`, so this is mostly a matter of deciding what belongs in each file and wiring the generation, rather than designing from nothing.
@@ -83,6 +86,9 @@ The templates already exist at `resolute_au3/SDK/Concrete/ReBar/Templates/`, so 
 
 ## 2. Shared String Pool and Build-Time Composition
 
+
+**Surface:** no
+
 The change that turns an impossible translation job into a tractable one. Most strings in this suite are identical across every tool, and translating them fourteen times is why three tools have no translations at all.
 
 - [ ] Separate the strings: framework strings shared by every tool, and tool-specific strings. Done when: the split is made and the shared set is named.
@@ -98,6 +104,9 @@ The change that turns an impossible translation job into a tractable one. Most s
 
 ## 3. Coverage Matrix and Pack Hygiene
 
+
+**Surface:** no
+
 - [ ] Fix the naming inconsistencies: `zh-tw` to `zh-TW` in `DVDRepair`, and `sv.ini` to `sv.lng` in `USBRepair`. Done when: every pack in the tree follows one naming rule, checked rather than eyeballed.
 - [ ] Validate every pack at build time: encoding, completeness, and duplicate keys. Done when: a malformed pack fails the release rather than shipping.
 - [ ] Build the coverage matrix: every tool by every language, with completeness. Done when: the matrix renders and is committed.
@@ -110,6 +119,9 @@ The change that turns an impossible translation job into a tractable one. Most s
 **Test checkpoint:** Every pack follows one naming rule, checked. A malformed pack fails the release, proven with three malformed fixtures. The coverage matrix renders every tool by every language. Every shipped tool is driven with every pack and missing keys are reported.
 
 ## 4. Rewrite the Shipped Documentation
+
+
+**Surface:** no
 
 Generation fixes the metadata. It does not fix the prose, and the prose is what a user actually reads.
 
@@ -128,6 +140,9 @@ The existing readmes are not empty, which is the trap: `ComIntRep`'s is 52 lines
 **Test checkpoint:** Every ported tool's readme is checked claim by claim against shipped behaviour, with the corrections listed. Reversibility and logging are described wherever they apply. Changelog gaps are marked rather than filled. Every tool has a set meeting the contract, proven by the conformance check.
 
 ## 5. Repository and Developer Documentation
+
+
+**Surface:** no
 
 The repository `README.md` was two lines on 2026-09-16. Somebody arriving at this project cold, including a future maintainer, has `AGENTS.md`, `DESIGN.md`, and a plan of more than two hundred sections, and needs something that tells them what any of it is. **Groomed 2026-09-23:** `D00 T03 §4` rewrote the README to 101 lines, and the README has one owner, `D00 T05 §2`, which now carries the premium rewrite; the three README items below hand over to it word for word. This section keeps the bootstrap document.
 

@@ -819,6 +819,8 @@ Five gates that must each be remembered are five gates that get skipped under ti
 
 > **Moved:** 2026-09-17 to todo/06-distro-release/TODO-01-build-and-release.md (operator instruction); worked there as `D06 T01 §9` by that file's owner.
 
+**Surface:** no
+
 **Why it left.** This was written as a toolchain concern and it is a **distribution** one: what it proves is that a machine with nothing installed can build and run the suite, which is the promise the architecture was chosen for rather than a property of the bootstrap. Sitting in Phase 0 it blocked `D00 T02` and `D01 T01`, because both declare a dependency on the whole of `D00 T01`, so a Phase 4 release gate on hardware nobody has was holding the test backbone and the entire framework. It now sits beside `D06 T01 §3`, which needs the same clean machine for install testing.
 
 **What went with it**, so nothing was lost in the move: the six items, the checkpoint, and the evidence gathered on 2026-09-17 that narrows what is left to prove. Three residuals are named there, a registry fallback, a `PATH` dependency, and the unknown one, and the items now report on the first two explicitly.

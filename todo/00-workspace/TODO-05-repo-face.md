@@ -218,6 +218,9 @@ A CI lane runs the README quick start verbatim on every push, per build lane, so
 
 ## 4. Sidecar Reproduction Command Carries -Visible
 
+
+**Surface:** no
+
 **Filed 2026-11-09** from the `D00 T05 §1` repair review (round 3, `P3`, in `docs/reviews/00-workspace/D00-T05-s1-repair.md`): the four sidecars committed by §1 record a reproduction command that omits the capture driver's mandatory `-Visible` switch, so the command as written exits 2 and captures nothing.
 
 **Corrected 2026-11-13 (checked against the tree before building):** both items were delivered inside `D00 T05 §1`'s later repairs. `Get-ReproductionCommand` has written `-Visible` and `-Date` into every sidecar's launch context since `674f8c5d`, and its self-test asserts the recorded command parses as one command carrying both (`scripts/capture-launcher-readme.ps1` `-SelfTest`, `PASS the recorded command carries -Visible and -Date`); §1's Repair 3 replayed a recorded command as written and it rewrote the four shots; and §1's Repair 7 restaked the four sidecars at `14cfde5c`, each with `-Visible` in its launch context. What is left is this section's own checkpoint: the exact command in one committed sidecar, run as written, reproduces its shot, and each restaked pair verifies against the built exe.

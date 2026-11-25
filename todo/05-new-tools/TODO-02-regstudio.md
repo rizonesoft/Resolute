@@ -57,6 +57,8 @@ track: P3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RegStudio` repository (`D:\Resolute_Bin\RegStudio`) by its own plan.
 
+**Surface:** yes
+
 1,086 lines in one file, on control primitives the rest of the suite does not use. This section makes it a Resolute tool rather than a standalone program that happens to live in the repository.
 
 **Fidelity:** the RegStudio main window, against `DESIGN.md` and `docs/captures/house-style/`. The existing window is a starting point, not a baseline to preserve: its `comctl32` controls are being replaced.
@@ -79,6 +81,8 @@ track: P3
 ## 2. The Registry Engine
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RegStudio` repository (`D:\Resolute_Bin\RegStudio`) by its own plan.
+
+**Surface:** no
 
 The part that does not exist yet. Six registry calls in a UI file is a demo; this section is the real thing, and it is deliberately separated from the surface so it can be tested without a window.
 
@@ -112,6 +116,8 @@ The part that does not exist yet. Six registry calls in a UI file is a demo; thi
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RegStudio` repository (`D:\Resolute_Bin\RegStudio`) by its own plan.
 
+**Surface:** yes
+
 A registry browser that stutters on a large key is a browser people stop trusting, and some real keys hold thousands of values.
 
 **Fidelity:** the tree and value list, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -132,6 +138,8 @@ A registry browser that stutters on a large key is a browser people stop trustin
 ## 4. Editing, With a Reverse
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RegStudio` repository (`D:\Resolute_Bin\RegStudio`) by its own plan.
+
+**Surface:** yes
 
 The reason this tool is worth building. Every registry editor can change a value; the one everybody already has cannot put it back. That is the whole differentiator, and it is what makes this a repair-contract tool rather than a viewer.
 
@@ -158,6 +166,8 @@ The reason this tool is worth building. Every registry editor can change a value
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RegStudio` repository (`D:\Resolute_Bin\RegStudio`) by its own plan.
 
+**Surface:** yes
+
 A registry editor is mostly used by someone who was told a key exists somewhere and cannot find it.
 
 **Fidelity:** the search surface and its results, against `DESIGN.md`.
@@ -177,6 +187,8 @@ A registry editor is mostly used by someone who was told a key exists somewhere 
 ## 6. Backup, Restore, and `.reg` Exchange
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); worked in the `rizonesoft/RegStudio` repository (`D:\Resolute_Bin\RegStudio`) by its own plan.
+
+**Surface:** yes
 
 A `.reg` file is the registry's exchange format, and importing one is the most dangerous single action this tool can take, because the file may have come from anywhere.
 

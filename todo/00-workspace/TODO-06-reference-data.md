@@ -165,6 +165,8 @@ The pipeline from database to executable: export each tool's declared datasets t
 
 > **Moved:** 2026-11-17 to docs/plans/2026-11-15-app-split.md (operator instruction); the beep data left the suite with BiosCodes and is folded into a separate product outside the suite, so this section is not worked.
 
+**Surface:** no
+
 The 244-key `[BeepInformation]` database moves from language packs to the platform: every key becomes an entry with a stable ID, every vendor table keeps its composition rule, and the packs keep UI strings only. Zero lookup changes: the migration moves bytes, not answers.
 
 - [ ] ~~Model the beep dataset: vendors, patterns, meanings, footers, and the composition rules from `D04 T05 §1` as schema rows. Done when: every one of the 244 keys maps to an entry and every composition rule maps to a relation.~~ -> left the suite
@@ -181,6 +183,8 @@ The 244-key `[BeepInformation]` database moves from language packs to the platfo
 
 > **Moved:** 2026-11-17 to docs/plans/2026-11-15-app-split.md (operator instruction); the beep data left the suite with BiosCodes and is folded into a separate product outside the suite, so this section is not worked.
 
+**Surface:** no
+
 The database grows past the AutoIt set: more manufacturers (Lenovo, HP, ASUS, Acer, MSI, Insyde as a full vendor), blink and LED codes (Dell blink patterns, HP blink codes, Lenovo beep-plus-blink), and POST card hex codes for the covered vendors. Every addition cites its vendor documentation; nothing enters from memory.
 
 - [ ] ~~Add the manufacturers: each new vendor gets its pattern table with meanings, following the §3 model. Done when: every new entry cites its vendor document and the per-vendor counts are recorded.~~ -> left the suite
@@ -194,6 +198,9 @@ The database grows past the AutoIt set: more manufacturers (Lenovo, HP, ASUS, Ac
 -> XREF: D04 T05 §6 -- the tool that ships this extended data
 
 ## 5. Consumer Contract for Tools
+
+
+**Surface:** no
 
 How a tool declares and consumes datasets: the declaration file naming dataset plus minimum version, the loader API the framework provides, the failure presentation when a dataset is missing or too old, and the rule for adding a dataset (new tools file it here with their plan). BiosCodes was to be the first consumer and left the suite on 2026-11-17; the named next candidate is a USB ID database for a future USBRepair need, recorded as a candidate, not a promise.
 

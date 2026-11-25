@@ -52,6 +52,9 @@ track: P1
 
 ## 1. Start Bar and Start-Menu Cascade Map
 
+
+**Surface:** yes
+
 The AutoIt launcher opens as a taskbar clone (`Resolute.au3:739-820`): a start button opening a 9-menu cascade (`:823-839`, 54 items), CPU and RAM bar meters with percentage labels, a disk bar with a free-space label, Caps/Num/Scroll lock lights, elevation, architecture, and removable-drive icons, and a clock plus date that update on timers. The C++ launcher is a hub window, not a shell, so this section maps every one of those controls to kept, cut, or remapped, and enumerates the cascade menu by menu with the same verdict per item.
 
 **Fidelity:** the launcher window frame and its menus, against `DESIGN.md` sections 8 and 11.
@@ -71,6 +74,9 @@ The AutoIt launcher opens as a taskbar clone (`Resolute.au3:739-820`): a start b
 -> XREF: D03 T01 §1 -- the build that consumes this map
 
 ## 2. Main Content and Repair Groups
+
+
+**Surface:** yes
 
 Below the start bar the AutoIt main window carries a heading block (program name plus version, subheading, tool description: `Resolute.au3:946-952`), a System Repair group with three buttons (Scan System Files, Check Health (Dism), Restore Health: `:960-968`), an 11-icon System Tools group (`:971-990`, tooltips only on Command Prompt and Registry Editor) with a 6-item System context menu (`:995-1011`, one item commented out), a 22-icon Power Tools group (`:1013-1031`) whose icons read "Coming Soon!", and a single-column Courier New status list with 7 state icons (`:1033-1051`). This section verdicts every group and specifies what the hub shows instead.
 
@@ -92,6 +98,9 @@ Below the start bar the AutoIt main window carries a heading block (program name
 
 ## 3. Tool List Surface
 
+
+**Surface:** yes
+
 The hub's record surface: every installed tool found, listed, and launchable, per the `D03 T01 §2` direction. This section specifies the list at control level: rows, columns, states, the filter, the retired-product presentation, and every empty and failure presentation. Nothing here is ported pixel-for-pixel; the AutoIt icon grids are the behavior reference for what "installed" and "launchable" must mean.
 
 **Fidelity:** the tool list, against `DESIGN.md` and `docs/captures/house-style/`.
@@ -110,6 +119,9 @@ The hub's record surface: every installed tool found, listed, and launchable, pe
 -> XREF: D03 T01 §2 -- the build that consumes this list spec
 
 ## 4. System Locations Browser
+
+
+**Surface:** yes
 
 The searchable catalog of Windows system locations per the `D03 T01 §4` direction, fed by the remapped cascade items from §1 and the remapped System Tools icons from §2. This section specifies the browser: the list, the search, the entry presentation, and the failure presentation when a location will not open.
 
@@ -130,6 +142,9 @@ The searchable catalog of Windows system locations per the `D03 T01 §4` directi
 
 ## 5. Suite Log Viewer Surface
 
+
+**Surface:** yes
+
 One place to read fourteen tools' logs, per the `D03 T01 §5` direction. The AutoIt suite has no viewer (Logging offers open-file and open-directory only), so this section specifies the new surface whole: the reading view, the three filters, the malformed-log presentations, and the export.
 
 **Fidelity:** the log viewer, against `DESIGN.md` and `docs/captures/house-style/`; new surface, no AutoIt baseline.
@@ -149,6 +164,9 @@ One place to read fourteen tools' logs, per the `D03 T01 §5` direction. The Aut
 
 ## 6. Symptom Search Surface
 
+
+**Surface:** yes
+
 The search that routes "my machine does X" to the tool that fixes it, per the `D03 T01 §6` direction. New surface, no AutoIt baseline. This section specifies the input, the results, the ranking presentation, the no-match presentation, and the repair-item routing presentation.
 
 **Fidelity:** the search and results surface, against `DESIGN.md` and `docs/captures/house-style/`; new surface.
@@ -167,6 +185,9 @@ The search that routes "my machine does X" to the tool that fixes it, per the `D
 -> XREF: D03 T01 §6 -- the build that consumes this search spec
 
 ## 7. Launcher Chrome and Notices
+
+
+**Surface:** yes
 
 Everything the launcher owns around its content: its Preferences page in the framework dialog, its first-run behavior, its elevation indicator and declined-elevation text, its launch-failure texts, its closing confirmation, and its language-restart notice. String sources are the `[Messages]` and `[Preferences]` pack sections plus the framework message layer from `D01 T03 §1`.
 

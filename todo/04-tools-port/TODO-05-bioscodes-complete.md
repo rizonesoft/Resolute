@@ -53,6 +53,8 @@ track: P2
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
 
+**Surface:** no
+
 The frozen content, pinned. Seven `_Display*BeepCodes` functions (`BiosCodes.au3:783-1263`): AMI (`:783`, 15 patterns), AST (`:831`), Award (`:888`), Compaq (`:917`), Dell (`:950`), IBM (`:983`), Phoenix (`:1022-1263`, the long table including the Intel 1-3-3-3 combo description). Each composes meanings from `[BeepInformation]` pack indices plus footer keys; the index arithmetic is the frozen mapping. The WMI page (`__WMI_BaseBoard` `:1355`, `__WMI_Bios` `:1405`) reads Win32_BaseBoard and Win32_BIOS into 30-column arrays with characteristic decode, bool-to-Yes/No, and date conversion.
 
 **Fidelity:** no surface of its own; this section is the record parity is measured against.
@@ -72,6 +74,8 @@ The frozen content, pinned. Seven `_Display*BeepCodes` functions (`BiosCodes.au3
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
 
+**Surface:** no
+
 Every BiosCodes window, control, string, setting, and shipped file, with `file:line`, mapped to framework or tool code. The main window (`:536`, resizable `OVERLAPPEDWINDOW` with min/max proc): heading, subheading, 8 pushlike sidebar buttons (`:600-604`, BIOS Info plus 7 vendors), a hidden-button tab control (`:608`), the BIOS Info page (3 pushlike section buttons `:614-616`, 2-column ListView `:621-629`), 7 vendor tabs each with a pattern List (`:640-`, 200 wide except Compaq 300), the shared details Edit, status icon and label, donate strip, update animation. File/Help menus standard. Preferences (`:1968`, 450x500, three framework tabs, no tool page).
 
 **Fidelity:** no surface of its own; this section is the record the build renders from.
@@ -90,6 +94,8 @@ Every BiosCodes window, control, string, setting, and shipped file, with `file:l
 ## 3. Distribution Completeness
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
+
+**Surface:** yes
 
 Everything that makes the ported tool shippable: settings migration, 3 packs, docs, icon, installer and update entries, About, F1, guide page, tests, and conformance. Runs after `D04 T01 §5` proves parity on the core. The §5 export is that section's scope, not this file's; this section ships everything around it.
 
@@ -115,6 +121,8 @@ Everything that makes the ported tool shippable: settings migration, 3 packs, do
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The AutoIt tool browses one vendor's list at a time; a user who does not know their BIOS vendor hunts through seven tabs. This section adds a pattern search across all vendors ("1 long 2 short" finds every vendor's matching entry with its meaning). Read-only over frozen data: no lookup answer changes.
 
 Competitor context (source-based, hands-on owed at build): web references (ComputerHope's beep-code pages, manufacturer manuals) list codes per vendor but require knowing the vendor and being online; CPU-Z-class tools show system information with no beep database at all. None searches a pattern across vendors offline. This tool keeps its offline database and gains the search none of them has.
@@ -139,6 +147,8 @@ Competitor context (source-based, hands-on owed at build): web references (Compu
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
 
+**Surface:** yes
+
 **Deliberate new behavior.** The tool already reads the BIOS manufacturer over WMI, then ignores it and opens on the BIOS Info page. This section matches the manufacturer string to a vendor tab and opens that tab first, falling back to the Info page when nothing matches. Navigation only: no data changes, and the user can still browse every tab.
 
 **Fidelity:** the opened-first tab; no new surface beyond the matching.
@@ -159,6 +169,8 @@ Competitor context (source-based, hands-on owed at build): web references (Compu
 ## 6. Migrate Beep Data to the Reference Database
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
+
+**Surface:** yes
 
 BiosCodes becomes the platform's first consumer: its lookups read the embedded beep dataset through the framework loader instead of the packs, and the extended data from `D00 T06 §4` (new vendors, blink codes, POST codes) ships in the tool with its surfaces. A migration, not a rewrite: every original answer stays identical.
 
@@ -182,6 +194,8 @@ BiosCodes becomes the platform's first consumer: its lookups read the embedded b
 ## 7. User-Editable Database (CRUD)
 
 > **Moved:** 2026-11-15 to docs/plans/2026-11-15-app-split.md (operator instruction); BiosCodes left the suite on 2026-11-17 (operator instruction, logged there) and is folded into a separate product outside the suite, so this section is not worked.
+
+**Surface:** yes
 
 **Deliberate new behavior.** The shipped database is frozen and read-only; this section layers a user stratum over it: the user adds, edits, and deletes their own beep, blink, and POST entries, stored per-user, badged as user data, and included in lookup and search. Nobody waits for a release to record a code they just decoded.
 

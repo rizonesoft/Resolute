@@ -1012,6 +1012,8 @@ The §16 plan review found the checkers speak human text only: every refusal is 
 
 > **Moved:** 2026-11-07 to AGENTS.md -- superseded by the Recto review-dispatch and Steward run-guard alignment
 
+**Surface:** no
+
 **Re-scoped 2026-09-23** (operator instruction, answering the D00 T04 §27 plan review's PR10): this section was the third Sol-versus-Opus keep-or-cut revisit. The one-writer decision answered that question, since Opus 5.5 writes every section and so never reviews one (D00 T04 §27), and the fallbacks moved to the newest Grok model (D00 T04 §29). The question that still needs evidence is whether one GPT reviewer is enough, or whether Grok should take a live rung rather than wait for an outage. The §18 machinery answers it unchanged in shape: blinded severity, a controlled crossover, the zero and overlap legs, value per cost. The five §18-shape items are retired and their substance carries into the items below; the §18 plan-review findings they held (independent rating, pinned controls, deterministic candidate selection, blinded matching) ride items 3 and 4. Partial work from the old scope is parked unmerged on branch `wip/d00-t04-s23-revisit` (commit `189a3d01`), and item 1 disposes of it.
 
 **Corrected 2026-09-25** (operator decision, commit `0c8ffa5a`): every panel slot now runs `gpt-6-astra` and Grok left the panel with every fallback slot, so the live-rung question is gone. The Sol-versus-Grok crossover with its calibration round, and the Grok-rung decision, are retired. The question left is whether one GPT reviewer with no fallback is enough: the rating item runs one rater family, and the decision item decides from the export whether a second non-writer family should return.
@@ -1110,6 +1112,8 @@ The §20 sign-off and plan review accept eight follow-ups the §20 contract does
 
 > **Moved:** 2026-11-07 to AGENTS.md -- superseded by the Recto review-dispatch and Steward run-guard alignment
 
+**Surface:** no
+
 The §22 plan review files nine findings the §22 contract does not own: the registry covers two checkers only (PR1), code stability is unenforced (PR2), no retirement lifecycle exists (PR3), the refusal schema is unversioned (PR4), multi-refusal order is unpinned (PR6), two deliberate behaviors lack legs (PR10), no worked consumer exists (PR12, premium win), no operator index exists (PR13, premium win), and crashes collide with problem reports (PR14). All nine extend §22's registry, schema, or exit map rather than revisiting its decisions. (Depends On §22 carries the relation; opened beside §24 at filing so neither section breaches the sizing cap, per PR15.) The §24 plan review adds two more to the same surface: format-governed usage refusals (PR21) and one JSON document for report mode (PR22). The D00 T04 §24 stamp adds a twelfth: plan-ledger `duplicate` rows cannot name a panel finding as canonical (PR11 reword).
 
 - [ ] Extend the diagnostic registry beyond the two review checkers: `todo-graph.py`, `todo-claims.py`, and `review_prompt.py` emit refusals with no codes, so consumers still string-match prose for most of the tooling surface (plan review of the §22 candidate, PR1; needs §22 shipped: it extends §22's registry). Done when: each tool's refusal families carry registry codes quoted from drives, the code list stays in the single registry (no second list), the self-tests pin each new family's code plus exit, and `validate` stays green. Cheaper substitute that fails the checkpoint: codes on one more tool, which repeats the two-checker partial coverage.
@@ -1145,6 +1149,8 @@ The §22 plan review files nine findings the §22 contract does not own: the reg
 ## 26. Review-Flow Follow-Ups
 
 > **Moved:** 2026-11-07 to AGENTS.md -- superseded by the Recto review-dispatch and Steward run-guard alignment
+
+**Surface:** no
 
 The §24 plan review files nine findings plus one panel advisory the §24 contract does not own, and the D00 T04 §27 panel adds an eleventh (a POSIX producer-tree timeout): span exclusions lack an independent list (PR1), trusted pins are unenforced on approvals (PR4), recorded rounds lack candidate OIDs (PR5), multiple attestations mask by first-wins (PR7), undated stamps escape binding (PR8), the bundle name overclaims signing (PR10), the second-machine proof shares its host (PR12), the bundle carries no chain (PR13, premium win), and the fix-commit exception reads nowhere (PR16); the round-4 advisory adds the mega-assembly path (F17). All ten extend §24's review machinery rather than revisiting its decisions. (Depends On §24 carries the relation.)
 
@@ -1227,6 +1233,8 @@ Operator decision 2026-09-23: Claude Code on Opus 5.5 is the only writer, Muse l
 ## 28. Slot-Table Review Follow-Ups
 
 > **Moved:** 2026-11-07 to AGENTS.md -- superseded by the Recto review-dispatch and Steward run-guard alignment
+
+**Surface:** no
 
 The §27 plan review files five findings the §27 contract does not own: a `GPT outage` note alone authorizes the writer-family cross-fill (PR2; **Groomed 2026-09-23:** D00 T04 §29 replaced the cross-fill with the Grok fallback, which the item now binds), the governing heading is a word rather than a derived identity (PR3), a re-pin can change how an older round reads (PR4), `exec` extra arguments are not barred from overriding the pin (PR5), and derived provenance binds the sign-off only (PR6). All five harden §27's table, runner, or rule 16.
 
@@ -1756,6 +1764,8 @@ The D00 T04 §39 review files what its contract does not own. Its hard-cap round
 
 > **Moved:** 2026-11-07 to AGENTS.md -- superseded by the Recto review-dispatch and Steward run-guard alignment
 
+**Surface:** no
+
 The D00 T04 §40 review files what its contract does not own, and so does the D00 T04 §41 review, folded here rather than into a new section (operator direction 2026-09-26: the plan must not grow unconditionally). The D00 T04 §40 hard-cap round (panel round 5, F18) found that `quarantine` moves the clearance ledger before publishing the salvaged replacement, so a crash or a failed write between the two leaves no ledger, which reads as empty and lifts every outstanding prohibition; round 5 is the cap, so it files here. The D00 T04 §40 plan review (run 20260926-D00-T04-S40-astra) adds sixteen accepted findings, grouped below by the unit they harden. The D00 T04 §41 hard-cap round (panel round 5, F17 to F19) and nine accepted findings of its plan review (run 20260926-D00-T04-S41-astra) close the list; the plan review's other seven were rejected with reasons in docs/reviews/00-workspace/D00-T04-s41.md.
 
 - [ ] Keep every deletion prohibition through any recovery: the ledger is moved before its replacement publishes, salvage keeps only the ids its bytes still carry, and the ledger has no identity scope, reuse policy, or compaction contract (panel round 5 of the D00 T04 §40 review, F18, and plan review PR3 and PR6; needs §40 shipped). Done when: the replacement publishes before the corrupt file moves (or a missing ledger after a quarantine reads as "all jobs cleared" until the next `CronList` proves the live set), a partial loss refuses every job not proven created after the loss, clearances carry the workspace digest and session, and a compaction rule keeps them bounded without lifting a live one, with crash and failure fixtures at each step, quoted.
@@ -1816,6 +1826,8 @@ The D00 T04 §40 review files what its contract does not own, and so does the D0
 > **Moved:** 2026-11-07 to AGENTS.md -- superseded by the Recto review-dispatch and Steward run-guard alignment
 
 > **Started:** 2026-10-01T21:42:13Z
+
+**Surface:** no
 
 Operator decision 2026-10-01 (**updated 2026-10-17:** subagents read and run, they never write): minimize agent cost without lowering the bar. Claude Code stays the only writer harness and Opus 5.5 (the `[writer]` in `.conclave/panel.toml`) stays the lead, accountable for architecture, implementation, tests, documentation, integration, commits, stamps, and final acceptance, making every change and verifying what subagents return; bounded read-only research and routine review move to Claude Sonnet subagents on the `sonnet` alias at high effort. Today nothing supports that: `process-todo-section` says the session "dispatches nobody to implement, gate, or keep records", no agent definition exists under `.claude/agents/`, and no file records what a subagent ran on. The gap is measurable: a subagent launched in this session with a per-call `model: sonnet` override ran `claude-sonnet-5-5` at effort `medium` (its transcript's `effort` field), because Sonnet 5.5 defaults to medium and a per-call override carries no effort. So high effort is only reachable through an agent definition's `effort:` frontmatter, and the per-call shortcut has to be refused, not documented. Justified defaults, each cheap to change: the pin lives in the existing slot table rather than a second config file, because a re-pin there is already one edit plus a probe date; delegates are the writer's family and never fill a panel slot, so the GPT panel, the independent pass, and every review gate stay as they are; the hook ledger reads the subagent transcript, whose entry format Claude Code documents as internal, so a field it cannot read is recorded as `unread` rather than guessed.
 
