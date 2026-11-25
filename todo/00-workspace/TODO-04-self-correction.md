@@ -100,6 +100,8 @@ track: W1
 |  46   |   §46   | Plan rows outside phase tables refused       | --           |  [x]   |
 |  47   |   §47   | Plan sync publishes atomically, with readback | --           |  [x]   |
 |  48   |   §48   | Stamp and validate gate replaying pin lenses  | --           |  [ ]   |
+|  49   |   §49   | Launcher safety and behaviour hardening       | --           |  [ ]   |
+|  50   |   §50   | Focus guard, hook, and UI harness hardening   | --           |  [ ]   |
 
 ---
 
@@ -1973,6 +1975,46 @@ No surface of its own: the plan writer in `scripts/todo-graph.py` and its self-t
 - [ ] Commit: `"workspace: enforce pin lens replay in stamp and validate"`
 
 **Test checkpoint:** `python scripts/todo-graph.py self-test` passes with fixtures driving the actual completion path (`stamp` and `validate`): (1) a `Surface: no` section touching `src/` in an early commit is refused when `LENS design:` is absent from `round`, (2) refused when `LENS design:` is absent from `reconciliation`, (3) accepted when all required lenses are present, (4) accepted when only non-design/non-C++ paths changed, and (5) a hand-written `Verified:` + `[x]` missing a required lens is refused by `validate`; `python scripts/todo-graph.py validate` and `plan --check` exit 0 on the live tree.
+
+## 49. Launcher Safety and Behaviour Hardening
+
+**Filed 2026-11-25** from the bounded C++ thread-safety and memory-safety hot-spot audit (`docs/reviews/2026-11-25-cpp-safety-audit.md`, findings #1, #2, #5, #11, #12, #13, #14, #17, #19 in `src/main.cpp`). Hardens `src/main.cpp` against out-of-range `WM_COMMAND` sidebar indices, sidebar category reorder mismatch, null-HWND `contentView.ShowEmpty()` desktop invalidations, Refresh rescanning/animation overlap, JSON metadata parsing edge cases, numeric size sorting and sort persistence across category filtering, explicit Light/Dark theme preservation on `ImmersiveColorSet`, `HICON` ownership cleanup, and `WM_PAINT` background brush reuse.
+
+**Surface:** yes
+**Fidelity:** launcher main window behaviour, theme, and empty-state rendering against `DESIGN.md`.
+**Job:** launcher users browse, filter, sort, refresh, and theme extensions safely without crashes, stale results, or desktop redraw flicker. Consumer: the `Resolute.exe` launcher window.
+**Treatment:** validate sidebar `WM_COMMAND` bounds and sender HWND, resolve reordered category IDs, omit uncreated `contentView.ShowEmpty()`, wire real Refresh rescanning with single-flight animation, parse escaped/multiline JSON strings, sort Size numerically and preserve sort order across category switches, honour explicit Light/Dark mode on `ImmersiveColorSet`, release extracted `HICON` handles, and reuse the palette background brush in `WM_PAINT`. Cheaper substitute that fails the checkpoint: only bounds-checking `catIdx` while leaving reorder mismatch, null-HWND invalidation, or broken Refresh intact.
+**Chrome:** the launcher's existing sidebar, toolbar, list view, and status bar.
+
+**Build order:**
+
+1. Fix `src/main.cpp` safety and lifetime defects (#1 bounds/sender check on `IDC_SIDEBAR`, #2 reordered category lookup, #5 omit uncreated `contentView.ShowEmpty()`, #17 `DestroyIcon` ownership, #19 palette background brush reuse). Done when: sanitizer and unit tests cover every path.
+2. Fix `src/main.cpp` behaviour defects (#11 real Refresh rescan + single-flight progress animation, #12 JSON multiline/escaped-quote parser, #13 numeric Size sort + re-apply sort on category filter, #14 preserve explicit Light/Dark mode on `ImmersiveColorSet`). Done when: regression tests verify each behaviour.
+
+- [ ] Audit #1 & #2: Validate `IDC_SIDEBAR` `WM_COMMAND` sender HWND and bounds on `catIdx` in `src/main.cpp:318`, and resolve the selected category by stable ID (with `Resolute-SDK` `D01 T01 §8`) rather than assuming original `kCategories` order. Done when: out-of-range `WM_COMMAND` is ignored safely and reordered categories filter the right items.
+- [ ] Audit #5, #17, & #19: Remove or gate `contentView.ShowEmpty()` calls when `contentView` has no HWND (`src/main.cpp:429, 533`), destroy extracted `HICON` handles on rescan and shutdown (`src/main.cpp:133`), and reuse the palette background brush in `WM_PAINT` instead of per-frame create/delete and hardcoded `RGB(30, 30, 30)` (`src/main.cpp:454, 499`). Done when: startup triggers zero `InvalidateRect(nullptr, ...)` calls, icons are released on teardown, and `WM_PAINT` reuses `UpdateBrushes`.
+- [ ] Audit #11, #12, #13, & #14: Make Refresh (`src/main.cpp:357`) rescan extensions with single-flight progress animation; handle multiline values and escaped quotes in extension metadata parsing (`src/main.cpp:54`); sort Size numerically and reapply active sort after `FilterByCategory` (`src/main.cpp:38, 386`); and only update the palette on `ImmersiveColorSet` (`src/main.cpp:443`) when the launcher is in Follow-System mode. Done when: unit tests verify each fix.
+- [ ] Commit: `"fix(launcher): harden sidebar dispatch, refresh, sorting, theme, and resource cleanup"`
+
+**Test checkpoint:** `pwsh scripts/test-sanitizer.ps1` and `pwsh scripts/check-all.ps1` pass with regression tests covering audit findings #1, #2, #5, #11, #12, #13, #14, #17, and #19.
+
+## 50. Focus Guard, Hook, and UI Harness Hardening
+
+**Filed 2026-11-25** from the bounded C++ thread-safety and memory-safety hot-spot audit (`docs/reviews/2026-11-25-cpp-safety-audit.md`, findings #3, #4, #6, #7, #8, #9, #10, #15, #16, #18, #20 in `tests/focus_guard.cpp`, `tests/focus_hook/focus_hook.cpp`, `tests/ui_headful_test.cpp`, and `tests/ui_coverage_test.cpp`). Hardens focus-guard evidence collection, cross-thread/process capture checks, observer shutdown handle lifetime, hook failure-event ownership, Win32 path buffer sizing, scripted popup/overflow-menu teardown, overflow-order assertions, RAII control-window destruction on Catch2 unwind, fixed observer sleep removal, and UTF-8 fixture name comparison.
+
+**Surface:** no
+
+**Build order:**
+
+1. Harden `tests/focus_guard.cpp` and `tests/focus_hook/focus_hook.cpp` (#3 fail-closed evidence readback and per-request correlation, #4 cross-thread/process capture checks, #6 observer shutdown before closing handles, #9 leak-free synchronized failure event, #10 safe `GetTempPathW` sizing, #18 replace fixed 50 ms `Drain` sleeps). Done when: focus-guard and focus-hook tests pass under sanitizer.
+2. Harden `tests/ui_headful_test.cpp` and `tests/ui_coverage_test.cpp` (#7 RAII popup timer cleanup and `WM_QUIT` handling, #8 bounded modal menu dismissal, #10 safe `GetCurrentDirectoryW` sizing, #15 ordered overflow menu check, #16 RAII `DestroyWindow` guard on failure unwind, #20 proper UTF-16 to UTF-8 conversion). Done when: UI coverage and headful suites pass under sanitizer.
+
+- [ ] Audit #3, #4, & #6: Make `tests/focus_guard.cpp` fail closed when observer flush, release, or loss-counter mapping fails (`:179-183, :418, :500-521`) with correlated per-request completion and atomic/locked `g_lost`; query mouse capture across watched GUI threads and adopted processes (`:493`); and prove observer thread exit before closing thread/event handles (`:279-283, :306-312`). Done when: injected observer-stall and cross-thread-capture tests fail closed without handle races.
+- [ ] Audit #9, #10, & #18: Fix `tests/focus_hook/focus_hook.cpp:93` to synchronize and reuse or close failure-event handles without leaking; fix `GetTempPathW` (`tests/focus_guard.cpp:319`) and `GetCurrentDirectoryW` (`tests/ui_headful_test.cpp:471`) to check return value against buffer capacity and resize dynamically; and replace fixed 50 ms `Drain` sleeps (`tests/focus_guard.cpp:416`) with event-driven synchronization. Done when: hook and long-path unit tests pass under ASan/UBSan.
+- [ ] Audit #7, #8, #15, #16, & #20: Add RAII timer teardown and safe `WM_QUIT` preservation in `ShowScripted` (`tests/ui_headful_test.cpp:111`); cancel the modal overflow menu on worker deadline expiry and check `PostMessageW` (`:225-238`); assert exact ordered overflow menu IDs instead of `std::set` (`tests/ui_coverage_test.cpp:296`, `tests/ui_headful_test.cpp:200`); destroy child control HWNDs via RAII guard before wrapper destruction on assertion unwind (`tests/ui_coverage_test.cpp:331`, `tests/ui_headful_test.cpp:241`); and convert UTF-16 fixture names with `WideCharToMultiByte(CP_UTF8, ...)` (`tests/ui_headful_test.cpp:629`). Done when: tests verify exact order, non-ASCII UTF-8 names, and clean failure-unwind teardown.
+- [ ] Commit: `"test: harden focus guard, hook, and UI test harness safety"`
+
+**Test checkpoint:** `pwsh scripts/test-sanitizer.ps1` and `pwsh scripts/check-all.ps1` pass with regression tests covering audit findings #3, #4, #6, #7, #8, #9, #10, #15, #16, #18, and #20.
 
 ## Verification
 
