@@ -315,11 +315,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         // Sidebar category selection
         if (id == IDC_SIDEBAR) {
-            int catIdx = resolute_launcher::ResolveSidebarCategory(
-                reinterpret_cast<HWND>(lp), app->sidebar.Handle(),
-                static_cast<int>(HIWORD(wp)), rui::kCategoryCount);
-            if (catIdx < 0) return 0;
-            const wchar_t* catName = rui::kCategories[catIdx].label;
+            const wchar_t* catName = resolute_launcher::ResolveSidebarCommandLabel(
+                reinterpret_cast<HWND>(lp), app->sidebar.Handle(), wp);
+            if (!catName) return 0;
 
             // Filter extensions by selected category
             FilterByCategory(catName);

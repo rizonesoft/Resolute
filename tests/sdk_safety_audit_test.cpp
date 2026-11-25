@@ -140,30 +140,60 @@ TEST_CASE("AnimationManager recovers from a throwing callback on Flush", "[sdk-s
     REQUIRE(mgr.Count() == 0);
 }
 
-TEST_CASE("Launcher ResolveSidebarCategory rejects wrong sender and out-of-range indices",
+TEST_CASE("Launcher ResolveSidebarCommandLabel rejects wrong sender and out-of-range indices",
           "[sdk-safety-audit][launcher]") {
     const HWND expected = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x1234));
     const HWND other    = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x5678));
 
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 0, 5) == 0);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 4, 5) == 4);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, -1, 5) == -1);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 5, 5) == -1);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 999, 5) == -1);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(other, expected, 0, 5) == -1);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(nullptr, expected, 0, 5) == -1);
-    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, nullptr, 0, 5) == -1);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, expected, MAKEWPARAM(100, 0)) ==
+            rui::kCategories[0].label);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(
+                expected, expected, MAKEWPARAM(100, rui::kCategoryCount - 1)) ==
+            rui::kCategories[rui::kCategoryCount - 1].label);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, expected, MAKEWPARAM(100, rui::kCategoryCount)) ==
+            nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, expected, MAKEWPARAM(100, 999)) == nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(other, expected, MAKEWPARAM(100, 0)) == nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(nullptr, expected, MAKEWPARAM(100, 0)) == nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, nullptr, MAKEWPARAM(100, 0)) == nullptr);
 }
 
-TEST_CASE("Uncreated ContentView ShowEmpty schedules no animation and does not repaint null HWND",
+TEST_CASE("Uncreated ContentView ShowEmpty and Repaint do not invalidate desktop windows",
           "[sdk-safety-audit][ui]") {
     auto& mgr = rui::AnimationManager::Instance();
     mgr.CancelAll();
 
     rui::ContentView cv;
     REQUIRE(cv.Handle() == nullptr);
+    REQUIRE_FALSE(cv.Repaint());
     cv.ShowEmpty(L"Empty", L"None", "inbox");
     REQUIRE(mgr.Count() == 0);
     cv.UpdateDpi(144);
     REQUIRE(mgr.Count() == 0);
+}
+
+TEST_CASE("AnimationManager Start retries cleanly after failed SetTimer on invalid HWND",
+          "[sdk-safety-audit][anim]") {
+    uitest::HiddenHost host(L"ResoluteSdkAuditTimerRetryHost", DefWindowProcW, /*animate=*/false, 100, 100);
+    REQUIRE(host.ready);
+
+    auto& mgr = rui::AnimationManager::Instance();
+    mgr.Stop();
+    mgr.CancelAll();
+
+    // Invalid HWND makes SetTimer return 0; manager must not claim m_running == true.
+    mgr.Start(reinterpret_cast<HWND>(static_cast<uintptr_t>(0x1)));
+    // Subsequent valid Start must install the timer and drive queued animations to completion.
+    mgr.Start(host.hwnd);
+
+    bool completed = false;
+    mgr.Animate(
+        0.0f, 1.0f, 30.0f, rui::ease::Linear,
+        [](float, const rui::Animation&) {},
+        [&completed]() { completed = true; });
+
+    const bool settled = uitest::PumpUntil([&completed]() { return completed; }, 500);
+    mgr.Stop();
+    REQUIRE(settled);
+    REQUIRE(completed);
 }
