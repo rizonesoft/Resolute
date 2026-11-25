@@ -18,14 +18,14 @@ The pin refuses an unknown writer or reviewer CLI, an effort above `medium`, a r
 
 1. Review your own change first and fix what you find.
 2. Write the review prompt to a scratch file, not the repository, from `docs/review-round-prompt.md`: name the candidate commit or range, the governing documents (`AGENTS.md`, `DESIGN.md`, `resolute_au3/`), and the lenses that apply.
-3. Run the passes in the dispatcher's order on the one findings record: a section record takes its plan pass first (`--kind plan`, once, before any round), then rounds, then its completion pass (`--kind completion`) after a clean terminal round. The dispatcher refuses a round on a record with no returned plan review, refuses rounds after a clean terminal round, and refuses every pass after a returned completion (its gaps open a new `-repair` record). Every record takes that plan pass first, section or topic alike: the dispatcher refuses a round on any record with no returned plan review. Run the round:
+3. Run the passes in three-pass order on the one findings record: plan first (`--kind plan --candidate <sha>`), then the single defect round (`--kind round --candidate <sha>`), then completion (`--kind completion --candidate <sha>`), then reconciliations (`--kind reconciliation --candidate <sha>`) on the same record after completion gaps (the open legacy chain `D00 T05 §4` finishes under its initiating rotation pin). Run a pass:
 
    ```bash
    python scripts/review-dispatch.py --writer <claude|gemini> --writer-model <exact-model-version> --prompt <scratch>/review-prompt.md --record docs/reviews/<topic>.md
    ```
 
 4. Read the review. Verify every finding against the code before acting: fix what is real, and record why anything else is not.
-5. Commit fixes as new commits and run another round on the new tip, up to `max_low_rounds` follow-up rounds after round 1; the first clean round (exactly one standalone `HIGHEST: P3` or `HIGHEST: none` declaration, truthfully reporting no standing `P1` or `P2` finding) is the clean terminal round, its findings are filed as follow-up work through `add-todo`, and on every record the completion pass follows it last. Budget exhaustion (`1 + max_low_rounds` rounds) with findings open is operator recovery, never approval. A unit that needs patching three rounds running gets re-thought, not patched again.
+5. Fix blocking findings (`P1` and `P2`) in new commits, record `- Implemented: <gap> in <sha>` or `- Filed: DNN TNN §N (<gap>)` under the pass in the same findings file, and run `--kind completion` (after the round) or `--kind reconciliation` (after completion or reconciliation gaps) on the new tip up to `pass_cap` (33 passes total); `P3` findings are filed through `add-todo` and do not block. A unit that needs patching three passes running gets re-thought, not patched again.
 
 ## Rules
 

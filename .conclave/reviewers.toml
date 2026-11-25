@@ -1,5 +1,7 @@
 # Operator 2026-11-14: Claude and Antigravity write; Codex Astra reviews both.
-# Medium first pass, low follow-ups; preserve lenses and the 33-round cap.
+# Three-pass schedule (migrated from rotation 2026-11-25 under Conclave-SDK D00 T03 s8):
+# medium plan and initial round, low completion and reconciliation, pass_cap 33, P1/P2 blocking,
+# and design/design-plan by path for src/ and DESIGN.md.
 schema_version = 1
 
 [reviewers.astra]
@@ -12,9 +14,9 @@ claude = ["astra"]
 gemini = ["astra"]
 
 [schedule]
-completion_order = "last"
-max_low_rounds = 32
-severity_stop_after = 0
+policy = "three-pass"
+pass_cap = 33
+blocking = ["P1", "P2"]
 
 [schedule.plan]
 effort = "medium"
@@ -22,15 +24,22 @@ lenses = ["plan"]
 
 [[schedule.rounds]]
 effort = "medium"
-lenses = ["adversarial"]
-
-[schedule.rotation]
-effort = "low"
-lenses = ["consistency", "quality", "integration", "source-defect", "design", "optimization", "record", "plan-delivery"]
-
-[schedule.escalation]
-effort = "low"
-lenses = ["adversarial"]
+lenses = ["adversarial", "integration", "source-defect", "consistency", "quality", "optimization", "design"]
 
 [schedule.completion]
-effort = "medium"
+effort = "low"
+lenses = ["plan-delivery", "record"]
+
+[schedule.reconciliation]
+effort = "low"
+lenses = ["adversarial", "integration", "plan-delivery", "record"]
+
+[[schedule.conditional]]
+lenses = ["design-plan"]
+passes = ["plan"]
+paths = ["src/", "DESIGN.md"]
+
+[[schedule.conditional]]
+lenses = ["design"]
+passes = ["round", "reconciliation"]
+paths = ["src/", "DESIGN.md"]

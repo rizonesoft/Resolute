@@ -732,6 +732,28 @@ def cmd_resolve(args) -> int:
         return 1
     s = target.sections[sec]
     unmet = [dnn for _, dnn in g.unmet(target, sec)]
+    if getattr(args, "json", False):
+        text = (TODO_DIR.parent / target.path).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+        m_body = re.search(rf"^## {sec}\. [^\n]*\n(.*?)(?=^##(?:\s|$)|\Z)", text, re.M | re.S)
+        body = m_body.group(1) if m_body else ""
+        payload = {
+            "path": target.path,
+            "ref": target.ref(sec),
+            "number": sec,
+            "title": s.title,
+            "status": s.status,
+            "depends_on": list(s.depends_on),
+            "unmet": unmet,
+            "body": body,
+        }
+        print(json.dumps(payload))
+        if s.moved:
+            return 5
+        if s.status == "x":
+            return 3
+        if unmet:
+            return 4
+        return 0
     print(f"path       {target.path}")
     print(f"section    §{sec} -- {s.title}")
     print(f"ref        {target.ref(sec)}")
@@ -1663,6 +1685,7 @@ def main() -> int:
     q.set_defaults(fn=cmd_query)
     rs = sub.add_parser("resolve", help="turn any section reference into its file and state")
     rs.add_argument("ref", nargs="+", help="'D00 T01 §11', a pasted plan row, or '<path> §N'")
+    rs.add_argument("--json", action="store_true", help="output machine-readable JSON including section body")
     rs.set_defaults(fn=cmd_resolve)
     pl = sub.add_parser("plan", help="sync implementation-plan.md from the graph")
     mode = pl.add_mutually_exclusive_group()
