@@ -254,14 +254,27 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
                 snap = kept
         envelope = snap if envelope is None else (envelope & snap)
     if envelope:
+        add_log = subprocess.run(
+            ["git", "-C", str(repo_root), "log", "--full-history", "--diff-filter=A", "--format=%P", "--", f"todo/{SURFACE_BASELINE_NAME}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if add_log.returncode != 0:
+            detail = (add_log.stderr or add_log.stdout).strip().splitlines()
+            why = detail[0] if detail else f"exit {add_log.returncode}"
+            return None, f"cannot find Surface baseline introduction parents ({why})"
+        add_parents = list(dict.fromkeys(tok for ln in add_log.stdout.splitlines() for tok in ln.split() if tok))
+        todo_cmd = ["git", "-C", str(repo_root), "log", "--full-history", "--format=%H", "HEAD"]
+        if add_parents:
+            todo_cmd.extend(["--not", *add_parents])
+        todo_cmd.extend(["--", "todo/"])
         surf_log = subprocess.run(
-            ["git", "-C", str(repo_root), "log", "--full-history", "-m", "-G", r"\*\*Surface:\*\*", "--format=%H", "--", "todo/"],
+            todo_cmd,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         if surf_log.returncode != 0:
             detail = (surf_log.stderr or surf_log.stdout).strip().splitlines()
             why = detail[0] if detail else f"exit {surf_log.returncode}"
-            return None, f"cannot scan Surface history ({why})"
+            return None, f"cannot scan todo/ Surface history ({why})"
         surf_commits = list(dict.fromkeys(c.strip() for c in surf_log.stdout.splitlines() if c.strip()))
         for sha in surf_commits:
             for cand_ref in sorted(list(envelope)):
@@ -1926,6 +1939,38 @@ def cmd_self_test(_args) -> int:
                 _run_spgit("commit", "-q", "-m", "commit 3: revert A body and baseline")
                 TODO_DIR = split_tmp / "todo"
                 check("gap 1/12: split-commit retirement of A without baseline edit is refused after revert",
+                      any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                # Gap 1/12 heading-only merge: deleting ## 2. heading moves §2's Surface into §1 without editing any Surface line; revert is still refused.
+                hdg_tmp = Path(tmp) / "git-heading-repo"
+                (hdg_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (hdg_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (hdg_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (hdg_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (hdg_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (hdg_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                hbase = hdg_tmp / "todo" / SURFACE_BASELINE_NAME
+                hbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                def _run_hgit(*gargs):
+                    subprocess.run(["git", "-C", str(hdg_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_hgit("init", "-q")
+                _run_hgit("config", "user.email", "test@example.com")
+                _run_hgit("config", "user.name", "Test")
+                _run_hgit("add", "todo")
+                _run_hgit("commit", "-q", "-m", "both A and B exempted")
+                hbase.write_text("D01 T01 §999\n", encoding="utf-8")
+                _run_hgit("add", "todo")
+                _run_hgit("commit", "-q", "-m", "commit 1: remove A and mistype B")
+                (hdg_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                    mix_a_nosurf.replace("## 2. Second\n", ""), encoding="utf-8"
+                )
+                _run_hgit("add", "todo")
+                _run_hgit("commit", "-q", "-m", "commit 2: delete heading 2 so §1 inherits §2 Surface")
+                (hdg_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                hbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                _run_hgit("add", "todo")
+                _run_hgit("commit", "-q", "-m", "commit 3: revert heading and baseline")
+                TODO_DIR = hdg_tmp / "todo"
+                check("gap 1/12: heading-only edit giving A a Surface line is refused after revert",
                       any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
                 # Gap 9 swap-typo case: A gets Surface, baseline mistypes B as A (refs=[A]); A stays retired while fixing B passes!
                 swap_tmp = Path(tmp) / "git-swap-repo"
