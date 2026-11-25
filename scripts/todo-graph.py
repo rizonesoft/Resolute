@@ -117,7 +117,41 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 })
 
 
-def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None, str]:
+def _section_has_surface_at_rev(repo_root: Path, sha: str, rel_path: str, sec_num: int) -> tuple[bool, str]:
+    """Whether `## <sec_num>.` in `sha:rel_path` carries a `**Surface:**` line; fails closed on git error."""
+    ls = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-tree", sha, "--", rel_path],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if ls.returncode != 0:
+        return False, f"cannot inspect {rel_path} at {sha[:12]}"
+    if not ls.stdout.strip():
+        return False, ""
+    show = subprocess.run(
+        ["git", "-C", str(repo_root), "show", f"{sha}:{rel_path}"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if show.returncode != 0:
+        return False, f"cannot read {rel_path} at {sha[:12]}"
+    capturing = False
+    for ln in show.stdout.replace("\r\n", "\n").splitlines():
+        hm = BODY_RE.match(ln)
+        if hm:
+            if capturing:
+                break
+            if int(hm.group("num")) == sec_num:
+                capturing = True
+            continue
+        if capturing:
+            if re.match(r"^##(?:\s|$)", ln):
+                break
+            sf = SURFACE_FIELD_RE.match(ln.rstrip())
+            if sf and sf.group("name") == "Surface" and (sf.group("value") or "").strip() in SURFACE_ALLOWED:
+                return True, ""
+    return False, ""
+
+
+def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tuple[str, int]] | None = None) -> tuple[set[str] | None, str]:
     """Intersection of every valid committed snapshot of todo/.surface-baseline (--full-history, deleted = empty); fails closed on missing git, git error, or shallow repo."""
     try:
         shallow = subprocess.run(
@@ -162,13 +196,24 @@ def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None
                 detail = (show.stderr or show.stdout).strip().splitlines()
                 why = detail[0] if detail else f"exit {show.returncode}"
                 return None, f"cannot read Surface baseline blob at {sha[:12]} ({why})"
-            # Only valid baseline snapshots (well-formed refs within the migration set) shrink the envelope;
-            # a broken commit with a malformed line or unknown ref (e.g. mistyped section number) could never
-            # pass validate and is not a valid retirement.
             refs, bad = load_surface_baseline(show.stdout)
-            if bad or (SURFACE_BASELINE_ALLOWED is not None and not set(refs).issubset(SURFACE_BASELINE_ALLOWED)):
-                continue
-            snap = set(refs)
+            valid_snap = not bad and (SURFACE_BASELINE_ALLOWED is None or set(refs).issubset(SURFACE_BASELINE_ALLOWED))
+            if valid_snap:
+                snap = set(refs)
+            else:
+                # Mixed/typo snapshot: keep exemptions whose section still had no Surface line at `sha`,
+                # while still retiring any ref absent from `refs` whose section genuinely carried Surface at `sha`.
+                base_set = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else (envelope or set())
+                kept = set(refs) & base_set
+                for cand_ref in sorted(base_set - kept):
+                    if ref_paths and cand_ref in ref_paths:
+                        rpath, rnum = ref_paths[cand_ref]
+                        has_surf, err = _section_has_surface_at_rev(repo_root, sha, rpath, rnum)
+                        if err:
+                            return None, err
+                        if not has_surf:
+                            kept.add(cand_ref)
+                snap = kept
         envelope = snap if envelope is None else (envelope & snap)
     return envelope, ""
 
@@ -600,7 +645,8 @@ def problems(todos: list[Todo]) -> list[str]:
         exempt_surface.add(ref)
     if base_refs:
         allowed_now = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else None
-        env_refs, env_err = _surface_baseline_history_envelope(TODO_DIR.parent)
+        ref_paths = {r: (bt.path, bnum) for r, (bt, bnum, _bs) in all_sections.items()}
+        env_refs, env_err = _surface_baseline_history_envelope(TODO_DIR.parent, ref_paths)
         if env_err:
             out.append(f"todo/{SURFACE_BASELINE_NAME}: {env_err}")
             exempt_surface.clear()
@@ -1702,6 +1748,47 @@ def cmd_self_test(_args) -> int:
                 _run_tgit("commit", "-q", "-m", "fix mistyped baseline ref")
                 TODO_DIR = typo_tmp / "todo"
                 check("correcting malformed or mistyped-number historical ref while keeping exemption passes", problems(load_todos()), [])
+                # Gap 12: in one mixed commit, retire A (adding Surface) while mistyping B (§999);
+                # restoring A fails while fixing B's typo (keeping A retired) passes.
+                mix_tmp = Path(tmp) / "git-mix-repo"
+                (mix_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (mix_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (mix_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (mix_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                mix_b_stamped = (
+                    FIXTURE_B.replace("|   1   |   §1    | Beta one | D00 T01 §1 |  [ ]   |", "|   1   |   §1    | Beta one | D00 T01 §1 |  [x]   |")
+                    .replace("- [ ] Build it. -> XREF: D00 T01 §1", "- [x] Build it. -> XREF: D00 T01 §1")
+                    .replace("## 1. Beta one\n\n**Surface:** no\n", "## 1. Beta one\n")
+                    .replace("**Test checkpoint:** green.\n\n## 2.", "**Test checkpoint:** green.\n\n> **Verified:** 2026-10-18 | §1 | ok\n\n## 2.")
+                )
+                mix_a_nosurf = FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")
+                (mix_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (mix_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                xbase = mix_tmp / "todo" / SURFACE_BASELINE_NAME
+                xbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                def _run_xgit(*gargs):
+                    subprocess.run(["git", "-C", str(mix_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_xgit("init", "-q")
+                _run_xgit("config", "user.email", "test@example.com")
+                _run_xgit("config", "user.name", "Test")
+                _run_xgit("add", "todo")
+                _run_xgit("commit", "-q", "-m", "both A and B exempted")
+                # Mixed commit: retire A (add Surface) + mistype B as D01 T01 §999.
+                (mix_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                xbase.write_text("D01 T01 §999\n", encoding="utf-8")
+                _run_xgit("add", "todo")
+                _run_xgit("commit", "-q", "-m", "retire A and mistype B")
+                globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1", "D01 T01 §1"})
+                TODO_DIR = mix_tmp / "todo"
+                # Fixing B's typo while keeping A retired passes!
+                xbase.write_text("D01 T01 §1\n", encoding="utf-8")
+                check("gap 12: fixing B typo while keeping A retired passes", problems(load_todos()), [])
+                # Reverting A (restoring A to baseline and removing Surface) is STILL refused!
+                (mix_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                xbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                check("gap 12: reverting A after mixed typo commit is refused",
+                      any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
                 # Source archive extracted inside an enclosing git repo with no baseline history fails closed (gap 1).
                 nested_tmp = git_tmp / "extracted-archive"
                 (nested_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
