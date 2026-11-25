@@ -117,62 +117,78 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 })
 
 
-def _find_todo_paths_at_rev(repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]]) -> tuple[list[str], int, str]:
-    """Locate `ref` (`DNN TNN §N`) inside commit `sha` by DNN TNN identity using TODO_FILE_RE (survives TODO renames and ignores non-TODO backups)."""
-    m = re.fullmatch(r"D(\d{2}) T(\d{2}) §([1-9]\d*)", ref)
-    if not m:
-        return [], 0, ""
+def _list_todo_tree_at_rev(repo_root: Path, sha: str, tree_cache: dict[str, dict[str, str]]) -> tuple[dict[str, str], str]:
+    """Return `{rel_path: blob_oid}` under `todo/` at commit `sha` via `git ls-tree -r -z`."""
     if sha not in tree_cache:
         ls = subprocess.run(
-            ["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", sha, "--", "todo/"],
+            ["git", "-C", str(repo_root), "ls-tree", "-r", "-z", sha, "--", "todo/"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         if ls.returncode != 0:
-            return [], 0, f"cannot list todo/ at {sha[:12]}"
-        tree_cache[sha] = [ln.strip() for ln in ls.stdout.splitlines() if ln.strip()]
-    matches: list[str] = []
-    for p in tree_cache[sha]:
+            return {}, f"cannot list todo/ at {sha[:12]}"
+        entries: dict[str, str] = {}
+        for rec in ls.stdout.split("\0"):
+            if not rec or "\t" not in rec:
+                continue
+            meta, rel = rec.split("\t", 1)
+            parts = meta.split()
+            if len(parts) >= 3 and parts[1] == "blob":
+                entries[rel] = parts[2]
+        tree_cache[sha] = entries
+    return tree_cache[sha], ""
+
+
+def _find_todo_blobs_at_rev(repo_root: Path, sha: str, ref: str, tree_cache: dict[str, dict[str, str]]) -> tuple[list[tuple[str, str]], int, str]:
+    """Locate `ref` (`DNN TNN §N`) inside commit `sha` by DNN TNN identity using TODO_FILE_RE (returns `(path, oid)` pairs)."""
+    m = re.fullmatch(r"D(\d{2}) T(\d{2}) §([1-9]\d*)", ref)
+    if not m:
+        return [], 0, ""
+    entries, err = _list_todo_tree_at_rev(repo_root, sha, tree_cache)
+    if err:
+        return [], 0, err
+    matches: list[tuple[str, str]] = []
+    for p, oid in entries.items():
         parts = p.split("/")
         if len(parts) != 3 or parts[0] != "todo" or not parts[1].startswith(f"{m.group(1)}-"):
             continue
         fm = TODO_FILE_RE.fullmatch(parts[2])
         if fm and fm.group(1) == m.group(2):
-            matches.append(p)
+            matches.append((p, oid))
     return matches, int(m.group(3)), ""
 
 
 def _section_has_surface_at_rev(
-    repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]], blob_cache: dict[tuple[str, str], str]
+    repo_root: Path, sha: str, ref: str, tree_cache: dict[str, dict[str, str]], blob_cache: dict[str, frozenset[int]]
 ) -> tuple[bool, str]:
-    """Whether `ref` in commit `sha` carries a valid `**Surface:**` line (resolves by DNN TNN across renames)."""
-    rel_paths, sec_num, err = _find_todo_paths_at_rev(repo_root, sha, ref, tree_cache)
+    """Whether `ref` in commit `sha` carries a valid `**Surface:**` line (deduplicated by blob OID, storing only section ints)."""
+    rel_blobs, sec_num, err = _find_todo_blobs_at_rev(repo_root, sha, ref, tree_cache)
     if err:
         return False, err
-    for rel_path in rel_paths:
-        key = (sha, rel_path)
-        if key not in blob_cache:
+    for rel_path, oid in rel_blobs:
+        if oid not in blob_cache:
             show = subprocess.run(
-                ["git", "-C", str(repo_root), "show", f"{sha}:{rel_path}"],
+                ["git", "-C", str(repo_root), "show", oid],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
             )
             if show.returncode != 0:
                 return False, f"cannot read {rel_path} at {sha[:12]}"
-            blob_cache[key] = show.stdout.replace("\r\n", "\n")
-        capturing = False
-        for ln in blob_cache[key].splitlines():
-            hm = BODY_RE.match(ln)
-            if hm:
-                if capturing:
-                    break
-                if int(hm.group("num")) == sec_num:
-                    capturing = True
-                continue
-            if capturing:
-                if re.match(r"^##(?:\s|$)", ln):
-                    break
-                sf = SURFACE_FIELD_RE.match(ln.rstrip())
-                if sf and sf.group("name") == "Surface" and (sf.group("value") or "").strip() in SURFACE_ALLOWED:
-                    return True, ""
+            surf_secs: set[int] = set()
+            cur_num: int | None = None
+            for ln in show.stdout.replace("\r\n", "\n").splitlines():
+                hm = BODY_RE.match(ln)
+                if hm:
+                    cur_num = int(hm.group("num"))
+                    continue
+                if cur_num is not None:
+                    if re.match(r"^##(?:\s|$)", ln):
+                        cur_num = None
+                        continue
+                    sf = SURFACE_FIELD_RE.match(ln.rstrip())
+                    if sf and sf.group("name") == "Surface" and (sf.group("value") or "").strip() in SURFACE_ALLOWED:
+                        surf_secs.add(cur_num)
+            blob_cache[oid] = frozenset(surf_secs)
+        if sec_num in blob_cache[oid]:
+            return True, ""
     return False, ""
 
 
@@ -201,8 +217,8 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
     if not commits:
         return None, "no committed Surface baseline history found at this checkout"
     envelope: set[str] | None = None
-    tree_cache: dict[str, list[str]] = {}
-    blob_cache: dict[tuple[str, str], str] = {}
+    tree_cache: dict[str, dict[str, str]] = {}
+    blob_cache: dict[str, frozenset[int]] = {}
     for sha in commits:
         ls = subprocess.run(
             ["git", "-C", str(repo_root), "ls-tree", sha, "--", f"todo/{SURFACE_BASELINE_NAME}"],
@@ -277,6 +293,11 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
             return None, f"cannot scan todo/ Surface history ({why})"
         surf_commits = list(dict.fromkeys(c.strip() for c in surf_log.stdout.splitlines() if c.strip()))
         for sha in surf_commits:
+            entries, err = _list_todo_tree_at_rev(repo_root, sha, tree_cache)
+            if err:
+                return None, err
+            if f"todo/{SURFACE_BASELINE_NAME}" not in entries:
+                continue
             for cand_ref in sorted(list(envelope)):
                 has_surf, err = _section_has_surface_at_rev(repo_root, sha, cand_ref, tree_cache, blob_cache)
                 if err:
@@ -1972,6 +1993,59 @@ def cmd_self_test(_args) -> int:
                 TODO_DIR = hdg_tmp / "todo"
                 check("gap 1/12: heading-only edit giving A a Surface line is refused after revert",
                       any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                # Pre-baseline side branch that temporarily carried Surface on A and removed it before merge does not retire A.
+                pre_tmp = Path(tmp) / "git-prebase-repo"
+                (pre_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (pre_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (pre_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (pre_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (pre_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (pre_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                def _run_pgit(*gargs):
+                    subprocess.run(["git", "-C", str(pre_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_pgit("init", "-q", "-b", "main")
+                _run_pgit("config", "user.email", "test@example.com")
+                _run_pgit("config", "user.name", "Test")
+                _run_pgit("add", "todo")
+                _run_pgit("commit", "-q", "-m", "pre-migration base")
+                _run_pgit("checkout", "-q", "-b", "old-side")
+                (pre_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                _run_pgit("add", "todo")
+                _run_pgit("commit", "-q", "-m", "side temporarily adds Surface before baseline existed")
+                (pre_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                _run_pgit("add", "todo")
+                _run_pgit("commit", "-q", "-m", "side removes Surface before merge")
+                _run_pgit("checkout", "-q", "main")
+                (pre_tmp / "todo" / SURFACE_BASELINE_NAME).write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                _run_pgit("add", "todo")
+                _run_pgit("commit", "-q", "-m", "main introduces baseline")
+                _run_pgit("merge", "--no-ff", "-q", "-m", "merge pre-migration side branch", "old-side")
+                TODO_DIR = pre_tmp / "todo"
+                check("pre-baseline side branch temporary Surface does not retire legitimate exemption", problems(load_todos()), [])
+                # Blob-OID deduplication: two commits with identical TODO blob invoke git show once and cache only frozenset[int].
+                (pre_tmp / "todo" / "01-app" / "README.md").write_text("touch todo dir\n", encoding="utf-8")
+                _run_pgit("add", "todo")
+                _run_pgit("commit", "-q", "-m", "unrelated todo/ edit leaving TODO-01-alpha blob unchanged")
+                c1 = subprocess.run(["git", "-C", str(pre_tmp), "rev-parse", "HEAD~1"], capture_output=True, text=True, check=True).stdout.strip()
+                c2 = subprocess.run(["git", "-C", str(pre_tmp), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+                tc: dict[str, dict[str, str]] = {}
+                bc: dict[str, frozenset[int]] = {}
+                show_calls = 0
+                real_subrun = subprocess.run
+                def _counting_run(cmd, *a, **kw):
+                    nonlocal show_calls
+                    if isinstance(cmd, list) and "show" in cmd:
+                        show_calls += 1
+                    return real_subrun(cmd, *a, **kw)
+                orig_subrun = subprocess.run
+                subprocess.run = _counting_run
+                try:
+                    _section_has_surface_at_rev(pre_tmp, c1, "D00 T01 §1", tc, bc)
+                    _section_has_surface_at_rev(pre_tmp, c2, "D00 T01 §1", tc, bc)
+                finally:
+                    subprocess.run = orig_subrun
+                check("blob-OID cache reads unchanged TODO blob once across commits and stores only frozenset[int]",
+                      (show_calls, len(bc), all(isinstance(v, frozenset) for v in bc.values())), (1, 1, True))
                 # Gap 9 swap-typo case: A gets Surface, baseline mistypes B as A (refs=[A]); A stays retired while fixing B passes!
                 swap_tmp = Path(tmp) / "git-swap-repo"
                 (swap_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
