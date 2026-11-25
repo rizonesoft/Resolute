@@ -49,6 +49,30 @@
                 "CMAKE_RC_COMPILER": "${sourceDir}/sdk/reskit/llvm-mingw/bin/llvm-windres.exe",
                 "CMAKE_MAKE_PROGRAM": "${sourceDir}/sdk/reskit/ninja/ninja.exe"
             }
+        },
+        {
+            "name": "sanitizer",
+            "displayName": "Sanitizer (ASan + fatal UBSan, test-only)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/sanitizer",
+            "environment": {
+                "SCCACHE_DIR": "${sourceDir}/build/sccache",
+                "SCCACHE_CACHE_SIZE": "10G",
+                "PATH": "${sourceDir}/sdk/reskit/llvm-mingw/bin;$penv{PATH}"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "RESOLUTE_SANITIZE": "ON",
+                "CMAKE_C_COMPILER": "${sourceDir}/sdk/reskit/llvm-mingw/bin/clang.exe",
+                "CMAKE_CXX_COMPILER": "${sourceDir}/sdk/reskit/llvm-mingw/bin/clang++.exe",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_C_COMPILER_LAUNCHER": "${sourceDir}/sdk/reskit/sccache/sccache.exe",
+                "CMAKE_CXX_COMPILER_LAUNCHER": "${sourceDir}/sdk/reskit/sccache/sccache.exe",
+                "FETCHCONTENT_BASE_DIR": "${sourceDir}/build/deps/debug",
+                "FETCHCONTENT_UPDATES_DISCONNECTED": "ON",
+                "CMAKE_RC_COMPILER": "${sourceDir}/sdk/reskit/llvm-mingw/bin/llvm-windres.exe",
+                "CMAKE_MAKE_PROGRAM": "${sourceDir}/sdk/reskit/ninja/ninja.exe"
+            }
         }
     ],
     "buildPresets": [
@@ -59,6 +83,10 @@
         {
             "name": "release",
             "configurePreset": "release"
+        },
+        {
+            "name": "sanitizer",
+            "configurePreset": "sanitizer"
         }
     ],
     "testPresets": [
@@ -131,6 +159,28 @@
             },
             "environment": {
                 "RESOLUTE_HEADFUL": "visible"
+            }
+        },
+        {
+            "name": "sanitizer",
+            "configurePreset": "sanitizer",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error",
+                "stopOnFailure": false,
+                "timeout": 180
+            },
+            "filter": {
+                "exclude": {
+                    "label": "headful"
+                }
+            },
+            "environment": {
+                "PATH": "${sourceDir}/sdk/reskit/llvm-mingw/bin;$penv{PATH}",
+                "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
+                "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1"
             }
         }
     ]

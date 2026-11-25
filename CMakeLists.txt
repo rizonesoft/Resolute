@@ -41,9 +41,27 @@ add_subdirectory(src)
 # D00 T02 §1. On by default: a suite nobody builds is a suite nobody runs, and
 # `check-all.ps1` needs it present to gate on it.
 option(RESOLUTE_BUILD_TESTS "Build the Catch2 test suite" ON)
+option(RESOLUTE_SANITIZE "Build test and library targets with ASan + fatal UBSan (test-only, never Release)" OFF)
+if(RESOLUTE_SANITIZE)
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        message(FATAL_ERROR "RESOLUTE_SANITIZE must never be enabled for a Release build")
+    endif()
+    set(_resolute_san_flags -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    foreach(_san_target IN ITEMS ResoluteUI_static Lucide_static Resolute)
+        if(TARGET ${_san_target})
+            target_compile_options(${_san_target} PRIVATE ${_resolute_san_flags})
+            target_link_options(${_san_target} PRIVATE ${_resolute_san_flags})
+        endif()
+    endforeach()
+endif()
 if(RESOLUTE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+    if(RESOLUTE_SANITIZE AND TARGET resolute_tests)
+        # Instrument resolute_tests (while leaving resolute_focus_hook system-only).
+        target_compile_options(resolute_tests PRIVATE ${_resolute_san_flags})
+        target_link_options(resolute_tests PRIVATE ${_resolute_san_flags})
+    endif()
 endif()
 
 # Last, so every subdirectory has declared its targets: fail the configure if
