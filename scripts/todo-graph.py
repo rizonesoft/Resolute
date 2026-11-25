@@ -118,7 +118,7 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 
 
 def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None, str]:
-    """Intersection of every committed snapshot of todo/.surface-baseline (--full-history, deleted = empty); fails closed on git error or shallow repo."""
+    """Intersection of every valid committed snapshot of todo/.surface-baseline (--full-history, deleted = empty); fails closed on missing git, git error, or shallow repo."""
     try:
         shallow = subprocess.run(
             ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
@@ -127,9 +127,7 @@ def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None
     except OSError as exc:
         return None, f"cannot run git to verify shrink-only Surface baseline ({exc})"
     if shallow.returncode != 0:
-        detail = (shallow.stderr or shallow.stdout).strip().splitlines()
-        why = detail[0] if detail else f"exit {shallow.returncode}"
-        return None, f"cannot check repository depth for Surface baseline ({why})"
+        return None, "no git history available to verify shrink-only Surface baseline"
     if shallow.stdout.strip().lower() == "true":
         return None, "shallow repository cannot verify shrink-only Surface baseline; fetch full history"
     log = subprocess.run(
@@ -164,8 +162,10 @@ def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None
                 detail = (show.stderr or show.stdout).strip().splitlines()
                 why = detail[0] if detail else f"exit {show.returncode}"
                 return None, f"cannot read Surface baseline blob at {sha[:12]} ({why})"
-            # Ignore malformed historical lines so one past typo cannot wedge future repairs.
-            refs, _bad = load_surface_baseline(show.stdout)
+            # Skip malformed historical snapshots so a mistyped ref in a bad commit is not treated as a retirement.
+            refs, bad = load_surface_baseline(show.stdout)
+            if bad:
+                continue
             snap = set(refs)
         envelope = snap if envelope is None else (envelope & snap)
     return envelope, ""
@@ -598,14 +598,12 @@ def problems(todos: list[Todo]) -> list[str]:
         exempt_surface.add(ref)
     if base_refs:
         allowed_now = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else None
-        repo_root = TODO_DIR.parent
-        if (repo_root / ".git").exists():
-            env_refs, env_err = _surface_baseline_history_envelope(repo_root)
-            if env_err:
-                out.append(f"todo/{SURFACE_BASELINE_NAME}: {env_err}")
-                exempt_surface.clear()
-            elif env_refs is not None:
-                allowed_now = env_refs if allowed_now is None else (allowed_now & env_refs)
+        env_refs, env_err = _surface_baseline_history_envelope(TODO_DIR.parent)
+        if env_err:
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: {env_err}")
+            exempt_surface.clear()
+        elif env_refs is not None:
+            allowed_now = env_refs if allowed_now is None else (allowed_now & env_refs)
         if allowed_now is not None:
             for ref in base_refs:
                 if ref not in allowed_now:
@@ -1575,8 +1573,9 @@ def cmd_self_test(_args) -> int:
             saved_allowed0 = globals()["SURFACE_BASELINE_ALLOWED"]
             globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
             try:
-                check("baselined stamped section validates without Surface",
-                      found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
+                red("non-git archive with non-empty Surface baseline fails closed",
+                    "no git history available to verify shrink-only Surface baseline",
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
                 red("baselined stamped section with Surface is stale", "already carries **Surface:**", FIXTURE_A)
             finally:
                 globals()["SURFACE_BASELINE_ALLOWED"] = saved_allowed0
@@ -1588,12 +1587,9 @@ def cmd_self_test(_args) -> int:
                 FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             base_file.write_text("D00 T01 §1\n", encoding="utf-8")
             saved_allowed = globals()["SURFACE_BASELINE_ALLOWED"]
-            globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
+            globals()["SURFACE_BASELINE_ALLOWED"] = frozenset()
             try:
-                check("baselined stamped section in allowed set validates without Surface",
-                      found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
-                globals()["SURFACE_BASELINE_ALLOWED"] = frozenset()
-                red("post-migration ref added to Surface baseline is refused on clean checkout",
+                red("post-migration ref added to Surface baseline is refused",
                     "not in shrink-only historical envelope",
                     FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             finally:
@@ -1674,15 +1670,68 @@ def cmd_self_test(_args) -> int:
                           any("shallow repository cannot verify" in p for p in problems(load_todos())), True)
                 finally:
                     subprocess.run = real_sub_run
-                # Historical malformed typo does not wedge future corrective commits once fixed.
-                gbase.write_text("NOT-A-REF\n", encoding="utf-8")
-                (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
-                _run_git("add", "todo")
-                _run_git("commit", "-q", "-m", "accidental malformed baseline")
-                gbase.unlink()
-                _run_git("add", "-A", "todo")
-                _run_git("commit", "-q", "-m", "fix malformed baseline by retiring it")
-                check("corrective commit after historical malformed baseline passes", problems(load_todos()), [])
+                # Mistyped ref committed then corrected back while keeping the exemption passes (gap 9).
+                typo_tmp = Path(tmp) / "git-typo-repo"
+                (typo_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (typo_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (typo_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (typo_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (typo_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(FIXTURE_B, encoding="utf-8")
+                (typo_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
+                )
+                tbase = typo_tmp / "todo" / SURFACE_BASELINE_NAME
+                tbase.write_text("D00 T01 §1\n", encoding="utf-8")
+                def _run_tgit(*gargs):
+                    subprocess.run(["git", "-C", str(typo_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_tgit("init", "-q")
+                _run_tgit("config", "user.email", "test@example.com")
+                _run_tgit("config", "user.name", "Test")
+                _run_tgit("add", "todo")
+                _run_tgit("commit", "-q", "-m", "valid baseline")
+                tbase.write_text("D00 T01 §1x\n", encoding="utf-8")
+                _run_tgit("add", "todo")
+                _run_tgit("commit", "-q", "-m", "mistyped baseline ref")
+                tbase.write_text("D00 T01 §1\n", encoding="utf-8")
+                _run_tgit("add", "todo")
+                _run_tgit("commit", "-q", "-m", "fix mistyped baseline ref")
+                TODO_DIR = typo_tmp / "todo"
+                check("correcting a mistyped historical ref while keeping the exemption passes", problems(load_todos()), [])
+                # Merge regression (--full-history, gap 11): side branch keeps old baseline while main retires it,
+                # then merge resolves to side's old baseline; --full-history catches main's retirement.
+                merge_tmp = Path(tmp) / "git-merge-repo"
+                (merge_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (merge_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (merge_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (merge_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (merge_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(FIXTURE_B, encoding="utf-8")
+                (merge_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
+                )
+                mbase = merge_tmp / "todo" / SURFACE_BASELINE_NAME
+                mbase.write_text("D00 T01 §1\n", encoding="utf-8")
+                def _run_mgit(*gargs):
+                    subprocess.run(["git", "-C", str(merge_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_mgit("init", "-q", "-b", "main")
+                _run_mgit("config", "user.email", "test@example.com")
+                _run_mgit("config", "user.name", "Test")
+                _run_mgit("add", "todo")
+                _run_mgit("commit", "-q", "-m", "base with exemption")
+                _run_mgit("checkout", "-q", "-b", "side")
+                (merge_tmp / "side.txt").write_text("side\n", encoding="utf-8")
+                _run_mgit("add", "side.txt")
+                _run_mgit("commit", "-q", "-m", "side keeps old baseline")
+                _run_mgit("checkout", "-q", "main")
+                (merge_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                mbase.write_text("", encoding="utf-8")
+                _run_mgit("add", "todo")
+                _run_mgit("commit", "-q", "-m", "main retires exemption")
+                _run_mgit("merge", "--no-ff", "--no-commit", "side")
+                _run_mgit("checkout", "side", "--", "todo/00-core/TODO-01-alpha.md", f"todo/{SURFACE_BASELINE_NAME}")
+                _run_mgit("commit", "-q", "-m", "merge taking side old baseline")
+                TODO_DIR = merge_tmp / "todo"
+                check("merge restoring retired exemption from side branch is refused via --full-history",
+                      any("not in shrink-only historical envelope" in p for p in problems(load_todos())), True)
             finally:
                 TODO_DIR = prev_td
                 globals()["SURFACE_BASELINE_ALLOWED"] = prev_allowed
