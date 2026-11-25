@@ -127,9 +127,16 @@ def check_reviewer_entry(name, entry):
 
 
 def check_reviewer_keys(name, entry):
-    unknown = set(entry) - {"cli", "model", "effort"}
+    unknown = set(entry) - {"cli", "model", "effort", "models_by_effort"}
     if unknown:
         raise Refused(f"reviewer {name!r} has unknown keys: {', '.join(sorted(unknown))}")
+    if "models_by_effort" in entry:
+        mbe = entry["models_by_effort"]
+        if not isinstance(mbe, dict) or not mbe or any(
+            not isinstance(k, str) or not isinstance(v, str) or not MODEL.fullmatch(v)
+            for k, v in mbe.items()
+        ):
+            raise Refused(f"reviewer {name!r} has a malformed models_by_effort table")
 
 
 def check_reviewer_cli(name, entry):
@@ -172,8 +179,9 @@ def check_reviewer(name, entry):
     check_reviewer_family(name, entry)
 
 
-def check_writers(routes):
-    if not isinstance(routes, dict) or set(routes) - set(WRITERS):
+def check_writers(routes, historical=False):
+    allowed = WRITERS + ("muse", "meta") if historical else WRITERS
+    if not isinstance(routes, dict) or set(routes) - set(allowed):
         raise Refused(f"[routes] may only name the writers {', '.join(WRITERS)}")
     doubled = sorted(name for name in routes if ALIASES.get(name) in routes)
     if doubled:
@@ -185,7 +193,7 @@ def check_route(writer, chain, reviewers):
         raise Refused(f"route {writer!r} must list exactly one reviewer")
     if chain[0] not in reviewers:
         raise Refused(f"route {writer!r} must list a defined reviewer")
-    if FAMILY[reviewers[chain[0]]["cli"]] == WRITER_FAMILY[writer]:
+    if FAMILY[reviewers[chain[0]]["cli"]] == WRITER_FAMILY.get(writer):
         raise Refused(f"route {writer!r} names {chain[0]}, of the writer's own family; "
                       f"a review comes from a different family")
 
@@ -201,7 +209,7 @@ def load_pin(path=PIN, data=None):
     for name, entry in reviewers.items():
         check_reviewer(name, entry)
     routes = pin["routes"]
-    check_writers(routes)
+    check_writers(routes, historical=(data is not None))
     for writer, chain in routes.items():
         check_route(writer, chain, reviewers)
     if "schedule" in pin:

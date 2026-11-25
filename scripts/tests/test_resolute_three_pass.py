@@ -199,12 +199,20 @@ class ResoluteThreePassTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("resolute_dispatch_legacy", SCRIPTS / "review-dispatch.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        text = (ROOT / "docs/reviews/00-workspace/D00-T05-s4.md").read_bytes().decode("utf-8")
+        rec_path = ROOT / "docs/reviews/00-workspace/D00-T05-s4.md"
+        text = rec_path.read_bytes().decode("utf-8")
         found = mod.read_findings(text)
         self.assertIsNotNone(found, "open legacy rotation findings file D00-T05-s4.md must remain readable")
         self.assertEqual(len(found["plans"]), 1)
         self.assertEqual(found["plans"][0]["candidate"], "8c44cbcb393f7ab15ae42ba3008a6d72b1ce9f46")
         self.assertEqual(found["plans"][0]["writer_model"], "claude-opus-5-5")
+        # Production section_pin must select the initiating committed rotation pin (with models_by_effort on argon).
+        selected = mod.section_pin(REPO_PIN, str(rec_path), "round", None)
+        self.assertNotIn("policy", selected["schedule"])
+        self.assertEqual(selected["schedule"]["completion_order"], "last")
+        self.assertEqual(selected["schedule"]["max_low_rounds"], 32)
+        # Audit records must be classified as section records so pass order and changed-path discovery apply.
+        self.assertTrue(mod.section_record(str(ROOT / "docs/reviews/00-workspace/audit-d00-t05-s4.md")))
 
     def test_controlled_reviewer_three_pass_lifecycle_refusals_and_in_flight_marker(self):
         with tempfile.TemporaryDirectory() as td:
@@ -335,9 +343,58 @@ class ResoluteThreePassTests(unittest.TestCase):
                 # Verify marker cleaned up after success.
                 self.assertEqual(list((repo / "build" / "review-in-flight").glob("*.json")), [])
 
-            # Verify live build/review-in-flight marker is visible to run_guard.reviews_in_flight AND cleaned up on failure.
-            calls_list = [json.loads(ln) for ln in log_file.read_text(encoding="utf-8").splitlines()]
-            self.assertTrue(all(len(c["markers"]) >= 1 for c in calls_list), "marker must exist while reviewer runs")
+            # Audit record must refuse completion before plan/round.
+            audit_rec = "docs/reviews/00-workspace/audit-d00-t05-s4.md"
+            r_audit, _ = call_dispatch(
+                ["--writer", "claude", "--writer-model", "claude-opus-5-5", "--kind", "completion",
+                 "--candidate", sha2, "--prompt", str(prompt_file), "--record", audit_rec],
+            )
+            self.assertEqual(r_audit.returncode, 2)
+
+            # Live run_guard.review_running liveness probe at REVIEW_LOCK_AT while reviewer is paused mid-flight!
+            spec_rg = importlib.util.spec_from_file_location("resolute_rg_probe", repo / "scripts" / "lib" / "run_guard.py")
+            rg_mod = importlib.util.module_from_spec(spec_rg)
+            sys.modules[spec_rg.name] = rg_mod
+            spec_rg.loader.exec_module(rg_mod)
+            hold_file = base / "release-reviewer.flag"
+            live_env = {
+                **os.environ,
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+                "FAKE_LOG": str(log_file),
+                "FAKE_REPLY": "Plan ok.\n\nLENS plan: clean\nHIGHEST: none\nPLAN: complete\nOVERALL: approve",
+                "FAKE_MODE": "ok",
+                "FAKE_HOLD_FILE": str(hold_file),
+                "FAKE_MARKER_DIR": str(repo / "build" / "review-in-flight"),
+            }
+            live_proc = subprocess.Popen(
+                [sys.executable, "-B", str(repo / "scripts/review-dispatch.py"),
+                 "--writer", "claude", "--writer-model", "claude-opus-5-5", "--kind", "plan",
+                 "--candidate", sha1, "--prompt", str(prompt_file),
+                 "--record", "docs/reviews/00-workspace/D00-T01-s8.md"],
+                cwd=str(repo), env=live_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, creationflags=NO_WINDOW,
+            )
+            try:
+                dl = time.time() + 10
+                while not (base / "release-reviewer.flag.ready").exists() and time.time() < dl:
+                    time.sleep(0.02)
+                self.assertTrue((base / "release-reviewer.flag.ready").exists(), "controlled reviewer did not start")
+                # Backdate marker past REVIEW_SETTLE so run_guard.review_running actually probes REVIEW_LOCK_AT!
+                markers = list((repo / "build" / "review-in-flight").glob("*.json"))
+                self.assertEqual(len(markers), 1, f"expected 1 in-flight marker, got {markers}")
+                live_marker = markers[0]
+                past = time.time() - 60
+                os.utime(live_marker, (past, past))
+                self.assertTrue(rg_mod.review_running(live_marker),
+                                "run_guard.review_running must see locked REVIEW_LOCK_AT while reviewer is live")
+            finally:
+                hold_file.write_text("go", encoding="utf-8")
+                out_l, err_l = live_proc.communicate(timeout=30)
+            self.assertEqual(live_proc.returncode, 0, out_l + err_l)
+            self.assertFalse(rg_mod.review_running(live_marker),
+                             "run_guard.review_running must be False after reviewer exits")
+
+            # Reviewer failure must also remove the in-flight marker.
             r_fail, _ = call_dispatch(
                 ["--writer", "claude", "--writer-model", "claude-opus-5-5", "--kind", "plan", "--candidate", sha1,
                  "--prompt", str(prompt_file), "--record", "docs/reviews/00-workspace/D00-T01-s9.md"],
@@ -346,6 +403,64 @@ class ResoluteThreePassTests(unittest.TestCase):
             self.assertEqual(r_fail.returncode, 1)
             self.assertEqual(list((repo / "build" / "review-in-flight").glob("*.json")), [],
                              "in-flight marker must be removed on reviewer failure")
+
+            # Completion-last rotation pin must refuse premature completion and budget exhaustion (> 1 + max_low_rounds).
+            rot_pin = repo / "rot-pin.toml"
+            rot_pin.write_text(textwrap.dedent("""\
+                schema_version = 1
+                [reviewers.astra]
+                cli = "codex"
+                model = "gpt-6.2-astra"
+                effort = "medium"
+                [routes]
+                claude = ["astra"]
+                [schedule]
+                completion_order = "last"
+                max_low_rounds = 1
+                severity_stop_after = 0
+                [schedule.plan]
+                effort = "medium"
+                lenses = ["plan"]
+                [[schedule.rounds]]
+                effort = "medium"
+                lenses = ["adversarial"]
+                [schedule.rotation]
+                effort = "low"
+                lenses = ["quality"]
+                [schedule.escalation]
+                effort = "low"
+                lenses = ["adversarial"]
+                [schedule.completion]
+                effort = "medium"
+            """), encoding="utf-8")
+            rot_rec = "docs/reviews/rot-legacy.md"
+            rp1, _ = call_dispatch(
+                ["--pin", str(rot_pin), "--writer", "claude", "--writer-model", "claude-opus-5-5",
+                 "--kind", "plan", "--candidate", sha1, "--prompt", str(prompt_file), "--record", rot_rec],
+                reply="PLAN: complete\nOVERALL: approve",
+            )
+            self.assertEqual(rp1.returncode, 0, rp1.stderr)
+            # Completion before a clean round must be refused.
+            rc_early, _ = call_dispatch(
+                ["--pin", str(rot_pin), "--writer", "claude", "--writer-model", "claude-opus-5-5",
+                 "--kind", "completion", "--candidate", sha2, "--prompt", str(prompt_file), "--record", rot_rec],
+            )
+            self.assertEqual(rc_early.returncode, 2)
+            self.assertIn("clean terminal round", rc_early.stderr)
+            # 2 non-clean rounds exhaust 1 + max_low_rounds (2); 3rd round must be refused.
+            for _ in range(2):
+                rr, _ = call_dispatch(
+                    ["--pin", str(rot_pin), "--writer", "claude", "--writer-model", "claude-opus-5-5",
+                     "--kind", "round", "--prompt", str(prompt_file), "--record", rot_rec],
+                    reply="1. P1 bug\nHIGHEST: P1\nOVERALL: needs-attention",
+                )
+                self.assertEqual(rr.returncode, 0, rr.stderr)
+            rr3, _ = call_dispatch(
+                ["--pin", str(rot_pin), "--writer", "claude", "--writer-model", "claude-opus-5-5",
+                 "--kind", "round", "--prompt", str(prompt_file), "--record", rot_rec],
+            )
+            self.assertEqual(rr3.returncode, 2)
+            self.assertIn("budget exhausted", rr3.stderr)
 
 
 if __name__ == "__main__":

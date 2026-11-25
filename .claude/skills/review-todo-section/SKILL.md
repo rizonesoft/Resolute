@@ -46,12 +46,12 @@ Work the three questions across the diff and its blast radius. You may also run 
 
 ### 3. Independent review rounds (the pinned reviewer)
 
-The order on every record is fixed by `scripts/review-dispatch.py` `check_sequence`: one plan pass, then rounds until a clean terminal round, then the completion pass (step 4) last. No other order dispatches.
+The order on every section or audit record is fixed by `scripts/review-dispatch.py`: one plan pass (`--kind plan`), then the single defect round (`--kind round --candidate <sha>`), then completion (`--kind completion --candidate <sha>`), then reconciliations (`--kind reconciliation --candidate <sha>`) on the same record after completion gaps. No other order dispatches.
 
 The dispatcher picks each round's lenses and optional effort overrides from the pin's schedule, at least one round by the pinned independent reviewer. Write the prompt to a scratch file from `docs/review-round-prompt.md` (candidate SHA, section contract, governing documents, lenses), then run it, naming your own agent as the writer (with `run_in_background` when in Claude Code):
 
 ```bash
-python scripts/review-dispatch.py --writer <claude|gemini> --writer-model <exact-model-version> --prompt <scratch-review-prompt.md> --record docs/reviews/<NN-domain>/D<NN>-T<NN>-s<N>.md
+python scripts/review-dispatch.py --kind round --candidate <full candidate SHA> --writer <claude|gemini> --writer-model <exact-model-version> --prompt <scratch-review-prompt.md> --record docs/reviews/<NN-domain>/D<NN>-T<NN>-s<N>.md
 ```
 
 The dispatcher appends a `## Round N` section naming the reviewer, its model, effort and lenses, or `none` with the reason when the reviewer returned no review. Pass `--surface` on the round of a section with `Surface: yes` so `design` joins the round (sections changing files under `src/` or `DESIGN.md` also receive `design-plan` on `plan` and `design` on `round` and `reconciliation` automatically by path). Headings that start `## Round`, `## Completion review`, `## Reconciliation review` or `## Plan review` are reserved for what `--record` writes: a writer's own note in a findings file uses another heading (for example `## Writer note: ...`), or the file stops being readable and the next review is refused with the offending line named.
@@ -73,7 +73,7 @@ Under three-pass (`pass_cap = 33`, `blocking = ["P1", "P2"]`), the section runs 
 
 ### 4. Completion and excellence review (one pass)
 
-Last, once per section and only after a clean terminal round (step 3), the pinned reviewer reviews the built feature as a user meets it and against `resolute_au3/` and `DESIGN.md`. The dispatcher refuses this pass any earlier (`completion requires a clean terminal round`), and refuses rounds after a clean terminal round, so this pass is always the final dispatch on its record. Write the prompt to a scratch file from `docs/completion-review-prompt.md` (the candidate SHA, the section contract, the TODO file's Goal and Outcome, the `DESIGN.md` sections and `resolute_au3/` counterpart, the delivered diff), then run it (with `run_in_background` as enforced by `scripts/dispatch_hook.py`):
+Once per section, after the returned defect round (step 3) and its fixes, the pinned reviewer runs the completion and excellence review against `resolute_au3/` and `DESIGN.md`. The dispatcher refuses completion before a returned round and refuses a second round under three-pass; if completion returns `COMPLETION: gaps`, repair in new commits and run `--kind reconciliation` on the same record. Write the prompt to a scratch file from `docs/completion-review-prompt.md` (the candidate SHA, the section contract, the TODO file's Goal and Outcome, the `DESIGN.md` sections and `resolute_au3/` counterpart, the delivered diff), then run it (with `run_in_background` as enforced by `scripts/dispatch_hook.py`):
 
 ```bash
 python scripts/review-dispatch.py --kind completion --candidate <full candidate SHA> --writer <claude|gemini> --writer-model <exact-model-version> --prompt <scratch-completion-prompt.md> --record docs/reviews/<NN-domain>/D<NN>-T<NN>-s<N>.md

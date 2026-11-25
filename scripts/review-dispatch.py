@@ -1055,7 +1055,10 @@ def section_record(record_path):
         relative = Path(os.path.realpath(record_path)).relative_to(ROOT).as_posix()
     except ValueError:  # outside the repository: never a section's findings file
         return False
-    return bool(section_findings_pattern().fullmatch(relative))
+    if section_findings_pattern().fullmatch(relative):
+        return True
+    audit_pat = re.compile(rf"^{re.escape(receipts_folder())}/[^/]+/audit-d\d{{2}}-t\d{{2}}-s[1-9]\d*\.md$", re.I)
+    return bool(audit_pat.fullmatch(relative))
 
 
 def returned_plan(record_path):
@@ -3289,6 +3292,32 @@ def main(argv=None):
             raise Refused("this section's pin has no reconciliation pass; only policy = \"three-pass\" takes one")
         elif paths:
             raise Refused("--paths goes with a three-pass pin; this pin's schedule has no conditional lenses")
+        elif schedule.get("completion_order") == "last" and args.record:
+            # Preserve Resolute's completion-last rotation order and round budget (1 + max_low_rounds) on historical pins.
+            rot_raw = existing_findings(Path(args.record), args.kind)
+            rot_found = read_findings(rot_raw)
+            if rot_found is None:
+                raise Unrecorded(f"{args.record} cannot be read back{unreadable_heading(rot_raw)}, so no pass was run")
+            rot_plans = [e for e in rot_found["plans"] if returned_one_pass(e, "plan")]
+            rot_rounds = [e for e in rot_found["rounds"] if returned_review(e)]
+            rot_comps = [e for e in rot_found["completions"] if returned_one_pass(e, "completion")]
+            if args.kind == "plan" and (rot_plans or rot_found["rounds"] or rot_found["completions"]):
+                raise Refused("the plan pass is already consumed; preserve review lineage")
+            if args.kind != "plan" and len(rot_plans) != 1:
+                raise Refused("exactly one returned plan review is required before rounds")
+            if rot_comps:
+                raise Refused("completion already returned; preserve its findings and require a new reviewed repair cycle")
+            last_clean = bool(rot_rounds) and declared_highest(rot_rounds[-1]["review"]) in ("P3", "none")
+            rot_cap = 1 + schedule.get("max_low_rounds", 8)
+            if args.kind == "round":
+                if rot_found["completions"]:
+                    raise Refused("completion is last; retry its failed execution without reopening rounds")
+                if last_clean:
+                    raise Refused("rounds are clean; completion is next")
+                if len(rot_rounds) >= rot_cap:
+                    raise Refused("review budget exhausted with unresolved findings; operator recovery required")
+            if args.kind == "completion" and (not last_clean or not returned_review(rot_found["rounds"][-1])):
+                raise Refused("completion requires a clean terminal round; exhaustion is not approval")
         plan = None
         if "schedule" in pin:
             rounds = []
