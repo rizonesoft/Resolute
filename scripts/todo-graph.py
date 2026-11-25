@@ -95,18 +95,26 @@ SURFACE_FIELD_RE = re.compile(r"^(?:> )?\*\*(?P<name>Surface|Fidelity|Job|Treatm
 SURFACE_ALLOWED = ("yes", "no")
 SURFACE_REQUIRED = ("Fidelity", "Job", "Treatment", "Chrome")
 SURFACE_BASELINE_NAME = ".surface-baseline"
+SURFACE_BASELINE_EPOCH = "e50159800f6ef7eb0d2bc5c9b2bddc3debb2f396"
 SURFACE_REF_RE = re.compile(r"^D\d{2} T\d{2} §[1-9]\d*$")
 
 
-def _surface_baseline_committed_text() -> str | None:
-    """todo/.surface-baseline as HEAD has it, for the shrink-only rule (live tree only)."""
+def _surface_baseline_committed_text() -> tuple[str | None, str]:
+    """Immutable migration-epoch todo/.surface-baseline (live tree only); fails closed on git error."""
     if TODO_DIR != REPO / "todo":
-        return None
-    proc = subprocess.run(
-        ["git", "-C", str(REPO), "show", f"HEAD:todo/{SURFACE_BASELINE_NAME}"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
-    return proc.stdout if proc.returncode == 0 else None
+        return None, ""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(REPO), "show", f"{SURFACE_BASELINE_EPOCH}:todo/{SURFACE_BASELINE_NAME}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+    except OSError as exc:
+        return None, f"cannot read historical Surface baseline authority at {SURFACE_BASELINE_EPOCH[:12]} ({exc})"
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip().splitlines()
+        why = detail[0] if detail else f"exit {proc.returncode}"
+        return None, f"cannot read historical Surface baseline authority at {SURFACE_BASELINE_EPOCH[:12]} ({why})"
+    return proc.stdout, ""
 
 
 def load_surface_baseline(text: str | None = None) -> tuple[list[str], list[str]]:
@@ -534,12 +542,15 @@ def problems(todos: list[Todo]) -> list[str]:
             out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} already carries **Surface:**; remove it from the baseline")
             continue
         exempt_surface.add(ref)
-    committed_base = _surface_baseline_committed_text()
-    if committed_base is not None:
+    committed_base, auth_err = _surface_baseline_committed_text()
+    if auth_err:
+        out.append(f"todo/{SURFACE_BASELINE_NAME}: {auth_err}")
+        exempt_surface.clear()
+    elif committed_base is not None:
         before_refs = set(load_surface_baseline(committed_base)[0])
         for ref in base_refs:
             if ref not in before_refs:
-                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, which HEAD does not list (baseline only shrinks)")
+                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, which migration epoch {SURFACE_BASELINE_EPOCH[:12]} does not list (baseline only shrinks)")
                 exempt_surface.discard(ref)
     for t in todos:
         out += [f"{t.path}: {e}" for e in t.fm_errors]
@@ -1513,9 +1524,12 @@ def cmd_self_test(_args) -> int:
                 FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             base_file.write_text("D00 T01 §1\n", encoding="utf-8")
             saved_committed = globals()["_surface_baseline_committed_text"]
-            globals()["_surface_baseline_committed_text"] = lambda: ""
+            globals()["_surface_baseline_committed_text"] = lambda: ("", "")
             try:
-                red("grown Surface baseline is refused", "which HEAD does not list",
+                red("grown Surface baseline is refused", "does not list (baseline only shrinks)",
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
+                globals()["_surface_baseline_committed_text"] = lambda: (None, "cannot read historical Surface baseline authority")
+                red("unreadable Surface baseline authority fails closed", "cannot read historical Surface baseline authority",
                     FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             finally:
                 globals()["_surface_baseline_committed_text"] = saved_committed
