@@ -117,27 +117,49 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 })
 
 
-def _surface_baseline_at_rev(repo_root: Path, rev: str) -> tuple[set[str] | None, str]:
-    """Read todo/.surface-baseline at a git revision; returns (None, '') when absent/shallow, (None, err) on git error."""
+def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None, str]:
+    """Intersection of every committed snapshot of todo/.surface-baseline (deleted = empty); fails closed on git error."""
     try:
-        has_rev = subprocess.run(
-            ["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+        log = subprocess.run(
+            ["git", "-C", str(repo_root), "log", "--format=%H", "--", f"todo/{SURFACE_BASELINE_NAME}"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except OSError as exc:
-        return None, f"cannot run git to verify shrink-only Surface baseline at {rev} ({exc})"
-    if has_rev.returncode != 0:
+        return None, f"cannot run git to verify shrink-only Surface baseline ({exc})"
+    if log.returncode != 0:
+        detail = (log.stderr or log.stdout).strip().splitlines()
+        why = detail[0] if detail else f"exit {log.returncode}"
+        return None, f"cannot read Surface baseline git history ({why})"
+    commits = [c.strip() for c in log.stdout.splitlines() if c.strip()]
+    if not commits:
         return None, ""
-    proc = subprocess.run(
-        ["git", "-C", str(repo_root), "show", f"{rev}:todo/{SURFACE_BASELINE_NAME}"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
-    if proc.returncode != 0:
-        return None, ""
-    refs, bad = load_surface_baseline(proc.stdout)
-    if bad:
-        return None, f"malformed historical Surface baseline at {rev}"
-    return set(refs), ""
+    envelope: set[str] | None = None
+    for sha in commits:
+        ls = subprocess.run(
+            ["git", "-C", str(repo_root), "ls-tree", sha, "--", f"todo/{SURFACE_BASELINE_NAME}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if ls.returncode != 0:
+            detail = (ls.stderr or ls.stdout).strip().splitlines()
+            why = detail[0] if detail else f"exit {ls.returncode}"
+            return None, f"cannot inspect Surface baseline at {sha[:12]} ({why})"
+        if not ls.stdout.strip():
+            snap: set[str] = set()
+        else:
+            show = subprocess.run(
+                ["git", "-C", str(repo_root), "show", f"{sha}:todo/{SURFACE_BASELINE_NAME}"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            if show.returncode != 0:
+                detail = (show.stderr or show.stdout).strip().splitlines()
+                why = detail[0] if detail else f"exit {show.returncode}"
+                return None, f"cannot read Surface baseline blob at {sha[:12]} ({why})"
+            refs, bad = load_surface_baseline(show.stdout)
+            if bad:
+                return None, f"malformed historical Surface baseline at {sha[:12]}"
+            snap = set(refs)
+        envelope = snap if envelope is None else (envelope & snap)
+    return envelope, ""
 
 
 def load_surface_baseline(text: str | None = None) -> tuple[list[str], list[str]]:
@@ -565,31 +587,20 @@ def problems(todos: list[Todo]) -> list[str]:
             out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} already carries **Surface:**; remove it from the baseline")
             continue
         exempt_surface.add(ref)
-    if SURFACE_BASELINE_ALLOWED is not None:
-        for ref in base_refs:
-            if ref not in SURFACE_BASELINE_ALLOWED:
-                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, outside the pre-migration historical set (baseline only shrinks)")
-                exempt_surface.discard(ref)
+    allowed_now = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else None
     repo_root = TODO_DIR.parent
     if (repo_root / ".git").exists():
-        head_refs, head_err = _surface_baseline_at_rev(repo_root, "HEAD")
-        if head_err:
-            out.append(f"todo/{SURFACE_BASELINE_NAME}: {head_err}")
+        env_refs, env_err = _surface_baseline_history_envelope(repo_root)
+        if env_err:
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: {env_err}")
             exempt_surface.clear()
-        elif head_refs is not None:
-            for ref in base_refs:
-                if ref not in head_refs:
-                    out.append(f"todo/{SURFACE_BASELINE_NAME}: re-adds {ref}, which HEAD does not list (baseline only shrinks)")
-                    exempt_surface.discard(ref)
-            parent_refs, parent_err = _surface_baseline_at_rev(repo_root, "HEAD~1")
-            if parent_err:
-                out.append(f"todo/{SURFACE_BASELINE_NAME}: {parent_err}")
-                exempt_surface.clear()
-            elif parent_refs is not None:
-                for ref in sorted(head_refs):
-                    if ref not in parent_refs:
-                        out.append(f"todo/{SURFACE_BASELINE_NAME}: HEAD re-adds {ref}, which HEAD~1 does not list (baseline only shrinks)")
-                        exempt_surface.discard(ref)
+        elif env_refs is not None:
+            allowed_now = env_refs if allowed_now is None else (allowed_now & env_refs)
+    if allowed_now is not None:
+        for ref in base_refs:
+            if ref not in allowed_now:
+                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, not in shrink-only historical envelope (baseline only shrinks)")
+                exempt_surface.discard(ref)
     for t in todos:
         out += [f"{t.path}: {e}" for e in t.fm_errors]
         for fld in ("id", "status", "title"):
@@ -1573,11 +1584,12 @@ def cmd_self_test(_args) -> int:
                       found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
                 globals()["SURFACE_BASELINE_ALLOWED"] = frozenset()
                 red("post-migration ref added to Surface baseline is refused on clean checkout",
-                    "outside the pre-migration historical set",
+                    "not in shrink-only historical envelope",
                     FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             finally:
                 globals()["SURFACE_BASELINE_ALLOWED"] = saved_allowed
-            # Real git repo test: monotonic shrink-only across HEAD and HEAD~1 plus clean shallow commit.
+            # Real git repo tests: root commit, shrink, uncommitted re-add, committed revert + follow-up commit,
+            # working-tree repair of invalid commit, deleted-then-restored baseline, and fail-closed git error.
             git_tmp = Path(tmp) / "git-baseline-repo"
             (git_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
             (git_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
@@ -1600,25 +1612,40 @@ def cmd_self_test(_args) -> int:
             try:
                 TODO_DIR = git_tmp / "todo"
                 globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
-                check("real git repo with valid historical baseline (no HEAD~1) passes", problems(load_todos()), [])
-                # Shrink: add Surface to §1 and empty baseline, commit.
+                check("real git repo with valid historical baseline (root commit) passes", problems(load_todos()), [])
+                # Shrink by deleting baseline file after retiring its last entry, commit.
                 (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
-                gbase.write_text("", encoding="utf-8")
-                _run_git("add", "todo")
-                _run_git("commit", "-q", "-m", "shrink baseline")
-                check("real git repo after shrinking baseline passes", problems(load_todos()), [])
-                # Uncommitted re-add of removed historical ref fails against HEAD.
+                gbase.unlink()
+                _run_git("add", "-A", "todo")
+                _run_git("commit", "-q", "-m", "retire last baseline entry and delete file")
+                check("real git repo after deleting retired baseline passes", problems(load_todos()), [])
+                # Uncommitted restore of retired ref fails.
                 (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
                     FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
                 )
                 gbase.write_text("D00 T01 §1\n", encoding="utf-8")
-                check("real git repo refuses uncommitted re-add of removed historical ref",
-                      any("which HEAD does not list" in p for p in problems(load_todos())), True)
-                # Committed re-add (revert) fails against HEAD~1 even on clean checkout.
+                check("real git repo refuses uncommitted restore after baseline deletion",
+                      any("not in shrink-only historical envelope" in p for p in problems(load_todos())), True)
+                # Committed revert + subsequent unrelated commit still fails!
                 _run_git("add", "todo")
-                _run_git("commit", "-q", "-m", "revert baseline growth")
-                check("real git repo refuses committed re-add of removed historical ref via HEAD~1",
-                      any("which HEAD~1 does not list" in p for p in problems(load_todos())), True)
+                _run_git("commit", "-q", "-m", "revert baseline deletion")
+                (git_tmp / "README.md").write_text("unrelated\n", encoding="utf-8")
+                _run_git("add", "README.md")
+                _run_git("commit", "-q", "-m", "unrelated follow-up commit")
+                check("real git repo refuses committed revert even after unrelated follow-up commit",
+                      any("not in shrink-only historical envelope" in p for p in problems(load_todos())), True)
+                # Working-tree repair turns validate green BEFORE committing!
+                (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                gbase.unlink()
+                check("working-tree repair of invalid commit passes before committing", problems(load_todos()), [])
+                # Fail-closed on git read failure.
+                saved_env_fn = globals()["_surface_baseline_history_envelope"]
+                globals()["_surface_baseline_history_envelope"] = lambda _r: (None, "cannot read Surface baseline blob")
+                try:
+                    check("unreadable git baseline history fails closed",
+                          any("cannot read Surface baseline blob" in p for p in problems(load_todos())), True)
+                finally:
+                    globals()["_surface_baseline_history_envelope"] = saved_env_fn
             finally:
                 TODO_DIR = prev_td
                 globals()["SURFACE_BASELINE_ALLOWED"] = prev_allowed
