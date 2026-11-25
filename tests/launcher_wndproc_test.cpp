@@ -24,11 +24,25 @@ TEST_CASE("Launcher WndProc ignores out-of-range and wrong-sender IDC_SIDEBAR WM
     RegisterClassExW(&wc);
 
     AppState app{};
-    HWND hwnd = CreateWindowExW(
+    struct ScopedLauncherWindow {
+        HWND hwnd = nullptr;
+        ~ScopedLauncherWindow() {
+            if (hwnd && IsWindow(hwnd)) DestroyWindow(hwnd);
+            g_allItems.clear();
+            g_filteredItems.clear();
+            MSG qm{};
+            PeekMessageW(&qm, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE);
+            rui::AnimationManager::Instance().CancelAll();
+        }
+        ScopedLauncherWindow(const ScopedLauncherWindow&) = delete;
+        ScopedLauncherWindow& operator=(const ScopedLauncherWindow&) = delete;
+        explicit ScopedLauncherWindow(HWND h) : hwnd(h) {}
+    } scoped(CreateWindowExW(
         0, kTestClass, L"Resolute Audit",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         0, 0, 1100, 720,
-        nullptr, nullptr, hInst, &app);
+        nullptr, nullptr, hInst, &app));
+    HWND hwnd = scoped.hwnd;
     REQUIRE(hwnd != nullptr);
     EnableWindow(hwnd, FALSE);
 
@@ -78,12 +92,7 @@ TEST_CASE("Launcher WndProc ignores out-of-range and wrong-sender IDC_SIDEBAR WM
     REQUIRE(g_filteredItems[0]->category == rui::kCategories[1].label);
 
     DestroyWindow(hwnd);
+    scoped.hwnd = nullptr;
     REQUIRE(g_app == nullptr);
     REQUIRE(g_mainHwnd == nullptr);
-    g_allItems.clear();
-    g_filteredItems.clear();
-    // Drain WM_QUIT posted by WndProc's WM_DESTROY so later cases are unaffected.
-    MSG qm{};
-    PeekMessageW(&qm, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE);
-    rui::AnimationManager::Instance().CancelAll();
 }
