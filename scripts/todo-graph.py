@@ -117,57 +117,62 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 })
 
 
-def _find_todo_path_at_rev(repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]]) -> tuple[str | None, int, str]:
-    """Locate `ref` (`DNN TNN §N`) inside commit `sha` by DNN TNN identity (survives TODO renames)."""
+def _find_todo_paths_at_rev(repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]]) -> tuple[list[str], int, str]:
+    """Locate `ref` (`DNN TNN §N`) inside commit `sha` by DNN TNN identity using TODO_FILE_RE (survives TODO renames and ignores non-TODO backups)."""
     m = re.fullmatch(r"D(\d{2}) T(\d{2}) §([1-9]\d*)", ref)
     if not m:
-        return None, 0, ""
+        return [], 0, ""
     if sha not in tree_cache:
         ls = subprocess.run(
             ["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", sha, "--", "todo/"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         if ls.returncode != 0:
-            return None, 0, f"cannot list todo/ at {sha[:12]}"
+            return [], 0, f"cannot list todo/ at {sha[:12]}"
         tree_cache[sha] = [ln.strip() for ln in ls.stdout.splitlines() if ln.strip()]
-    pat = re.compile(rf"^todo/{m.group(1)}-[^/]+/TODO-{m.group(2)}-[^/]+\.md$")
-    matches = [p for p in tree_cache[sha] if pat.fullmatch(p)]
-    return (matches[0] if len(matches) == 1 else None), int(m.group(3)), ""
+    matches: list[str] = []
+    for p in tree_cache[sha]:
+        parts = p.split("/")
+        if len(parts) != 3 or parts[0] != "todo" or not parts[1].startswith(f"{m.group(1)}-"):
+            continue
+        fm = TODO_FILE_RE.fullmatch(parts[2])
+        if fm and fm.group(1) == m.group(2):
+            matches.append(p)
+    return matches, int(m.group(3)), ""
 
 
 def _section_has_surface_at_rev(
     repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]], blob_cache: dict[tuple[str, str], str]
 ) -> tuple[bool, str]:
     """Whether `ref` in commit `sha` carries a valid `**Surface:**` line (resolves by DNN TNN across renames)."""
-    rel_path, sec_num, err = _find_todo_path_at_rev(repo_root, sha, ref, tree_cache)
+    rel_paths, sec_num, err = _find_todo_paths_at_rev(repo_root, sha, ref, tree_cache)
     if err:
         return False, err
-    if not rel_path:
-        return False, ""
-    key = (sha, rel_path)
-    if key not in blob_cache:
-        show = subprocess.run(
-            ["git", "-C", str(repo_root), "show", f"{sha}:{rel_path}"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
-        if show.returncode != 0:
-            return False, f"cannot read {rel_path} at {sha[:12]}"
-        blob_cache[key] = show.stdout.replace("\r\n", "\n")
-    capturing = False
-    for ln in blob_cache[key].splitlines():
-        hm = BODY_RE.match(ln)
-        if hm:
+    for rel_path in rel_paths:
+        key = (sha, rel_path)
+        if key not in blob_cache:
+            show = subprocess.run(
+                ["git", "-C", str(repo_root), "show", f"{sha}:{rel_path}"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            if show.returncode != 0:
+                return False, f"cannot read {rel_path} at {sha[:12]}"
+            blob_cache[key] = show.stdout.replace("\r\n", "\n")
+        capturing = False
+        for ln in blob_cache[key].splitlines():
+            hm = BODY_RE.match(ln)
+            if hm:
+                if capturing:
+                    break
+                if int(hm.group("num")) == sec_num:
+                    capturing = True
+                continue
             if capturing:
-                break
-            if int(hm.group("num")) == sec_num:
-                capturing = True
-            continue
-        if capturing:
-            if re.match(r"^##(?:\s|$)", ln):
-                break
-            sf = SURFACE_FIELD_RE.match(ln.rstrip())
-            if sf and sf.group("name") == "Surface" and (sf.group("value") or "").strip() in SURFACE_ALLOWED:
-                return True, ""
+                if re.match(r"^##(?:\s|$)", ln):
+                    break
+                sf = SURFACE_FIELD_RE.match(ln.rstrip())
+                if sf and sf.group("name") == "Surface" and (sf.group("value") or "").strip() in SURFACE_ALLOWED:
+                    return True, ""
     return False, ""
 
 
@@ -232,6 +237,7 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
                     stale_listed.add(cand_ref)
             valid_snap = (
                 not bad
+                and len(refs) == len(set(refs))
                 and not stale_listed
                 and (SURFACE_BASELINE_ALLOWED is None or set(refs).issubset(SURFACE_BASELINE_ALLOWED))
             )
@@ -1820,11 +1826,60 @@ def cmd_self_test(_args) -> int:
                 xbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
                 check("gap 12: reverting A after mixed typo commit is refused",
                       any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
-                # Gap 12 rename case: renaming A's TODO file while keeping D00 T01 identity still catches A's retirement!
+                # Gap 12 rename + tracked backup case: TODO-01-alpha.backup.md in the historical commit does not mask A's retirement.
                 (mix_tmp / "todo" / "00-core" / "TODO-01-alpha.md").rename(mix_tmp / "todo" / "00-core" / "TODO-01-renamed.md")
                 (mix_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-renamed.md](./TODO-01-renamed.md)\n", encoding="utf-8")
                 check("gap 12: reverting A after renaming its TODO file is still refused",
                       any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                bak_tmp = Path(tmp) / "git-bak-repo"
+                (bak_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (bak_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (bak_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (bak_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (bak_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (bak_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                bbase = bak_tmp / "todo" / SURFACE_BASELINE_NAME
+                bbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                def _run_bgit(*gargs):
+                    subprocess.run(["git", "-C", str(bak_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_bgit("init", "-q")
+                _run_bgit("config", "user.email", "test@example.com")
+                _run_bgit("config", "user.name", "Test")
+                _run_bgit("add", "todo")
+                _run_bgit("commit", "-q", "-m", "both A and B exempted")
+                (bak_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                (bak_tmp / "todo" / "00-core" / "TODO-01-alpha.backup.md").write_text(mix_a_nosurf, encoding="utf-8")
+                bbase.write_text("D01 T01 §999\n", encoding="utf-8")
+                _run_bgit("add", "todo")
+                _run_bgit("commit", "-q", "-m", "retire A with tracked backup beside TODO and typo B")
+                (bak_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                bbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                TODO_DIR = bak_tmp / "todo"
+                check("gap 12: tracked backup file beside TODO does not hide A retirement",
+                      any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                # Gap 9 duplicate-typo case: mistyping B as A while both qualify ([A, A]) still allows correcting to [A, B].
+                dup_tmp = Path(tmp) / "git-dup-repo"
+                (dup_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (dup_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (dup_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (dup_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (dup_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (dup_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                dbase = dup_tmp / "todo" / SURFACE_BASELINE_NAME
+                dbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                def _run_dgit(*gargs):
+                    subprocess.run(["git", "-C", str(dup_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_dgit("init", "-q")
+                _run_dgit("config", "user.email", "test@example.com")
+                _run_dgit("config", "user.name", "Test")
+                _run_dgit("add", "todo")
+                _run_dgit("commit", "-q", "-m", "both A and B exempted")
+                dbase.write_text("D00 T01 §1\nD00 T01 §1\n", encoding="utf-8")
+                _run_dgit("add", "todo")
+                _run_dgit("commit", "-q", "-m", "mistype B as duplicate A")
+                dbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                TODO_DIR = dup_tmp / "todo"
+                check("gap 9: correcting duplicate-typo [A, A] back to [A, B] passes", problems(load_todos()), [])
                 # Gap 9 swap-typo case: A gets Surface, baseline mistypes B as A (refs=[A]); A stays retired while fixing B passes!
                 swap_tmp = Path(tmp) / "git-swap-repo"
                 (swap_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
