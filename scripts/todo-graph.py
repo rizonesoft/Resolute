@@ -118,14 +118,24 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 
 
 def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None, str]:
-    """Intersection of every committed snapshot of todo/.surface-baseline (deleted = empty); fails closed on git error."""
+    """Intersection of every committed snapshot of todo/.surface-baseline (--full-history, deleted = empty); fails closed on git error or shallow repo."""
     try:
-        log = subprocess.run(
-            ["git", "-C", str(repo_root), "log", "--format=%H", "--", f"todo/{SURFACE_BASELINE_NAME}"],
+        shallow = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--is-shallow-repository"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except OSError as exc:
         return None, f"cannot run git to verify shrink-only Surface baseline ({exc})"
+    if shallow.returncode != 0:
+        detail = (shallow.stderr or shallow.stdout).strip().splitlines()
+        why = detail[0] if detail else f"exit {shallow.returncode}"
+        return None, f"cannot check repository depth for Surface baseline ({why})"
+    if shallow.stdout.strip().lower() == "true":
+        return None, "shallow repository cannot verify shrink-only Surface baseline; fetch full history"
+    log = subprocess.run(
+        ["git", "-C", str(repo_root), "log", "--full-history", "--format=%H", "--", f"todo/{SURFACE_BASELINE_NAME}"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
     if log.returncode != 0:
         detail = (log.stderr or log.stdout).strip().splitlines()
         why = detail[0] if detail else f"exit {log.returncode}"
@@ -154,9 +164,8 @@ def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None
                 detail = (show.stderr or show.stdout).strip().splitlines()
                 why = detail[0] if detail else f"exit {show.returncode}"
                 return None, f"cannot read Surface baseline blob at {sha[:12]} ({why})"
-            refs, bad = load_surface_baseline(show.stdout)
-            if bad:
-                return None, f"malformed historical Surface baseline at {sha[:12]}"
+            # Ignore malformed historical lines so one past typo cannot wedge future repairs.
+            refs, _bad = load_surface_baseline(show.stdout)
             snap = set(refs)
         envelope = snap if envelope is None else (envelope & snap)
     return envelope, ""
@@ -587,20 +596,21 @@ def problems(todos: list[Todo]) -> list[str]:
             out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} already carries **Surface:**; remove it from the baseline")
             continue
         exempt_surface.add(ref)
-    allowed_now = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else None
-    repo_root = TODO_DIR.parent
-    if (repo_root / ".git").exists():
-        env_refs, env_err = _surface_baseline_history_envelope(repo_root)
-        if env_err:
-            out.append(f"todo/{SURFACE_BASELINE_NAME}: {env_err}")
-            exempt_surface.clear()
-        elif env_refs is not None:
-            allowed_now = env_refs if allowed_now is None else (allowed_now & env_refs)
-    if allowed_now is not None:
-        for ref in base_refs:
-            if ref not in allowed_now:
-                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, not in shrink-only historical envelope (baseline only shrinks)")
-                exempt_surface.discard(ref)
+    if base_refs:
+        allowed_now = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else None
+        repo_root = TODO_DIR.parent
+        if (repo_root / ".git").exists():
+            env_refs, env_err = _surface_baseline_history_envelope(repo_root)
+            if env_err:
+                out.append(f"todo/{SURFACE_BASELINE_NAME}: {env_err}")
+                exempt_surface.clear()
+            elif env_refs is not None:
+                allowed_now = env_refs if allowed_now is None else (allowed_now & env_refs)
+        if allowed_now is not None:
+            for ref in base_refs:
+                if ref not in allowed_now:
+                    out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, not in shrink-only historical envelope (baseline only shrinks)")
+                    exempt_surface.discard(ref)
     for t in todos:
         out += [f"{t.path}: {e}" for e in t.fm_errors]
         for fld in ("id", "status", "title"):
@@ -1638,14 +1648,41 @@ def cmd_self_test(_args) -> int:
                 (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
                 gbase.unlink()
                 check("working-tree repair of invalid commit passes before committing", problems(load_todos()), [])
-                # Fail-closed on git read failure.
-                saved_env_fn = globals()["_surface_baseline_history_envelope"]
-                globals()["_surface_baseline_history_envelope"] = lambda _r: (None, "cannot read Surface baseline blob")
+                # Exercise real _surface_baseline_history_envelope subprocess handling on git show failure & shallow repo.
+                gbase.write_text("D00 T01 §1\n", encoding="utf-8")
+                (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
+                )
+                real_sub_run = subprocess.run
+                def _fail_show(cmd, *a, **kw):
+                    if isinstance(cmd, list) and "show" in cmd:
+                        return subprocess.CompletedProcess(cmd, 128, "", "fatal: bad object")
+                    return real_sub_run(cmd, *a, **kw)
+                def _fake_shallow(cmd, *a, **kw):
+                    if isinstance(cmd, list) and "--is-shallow-repository" in cmd:
+                        return subprocess.CompletedProcess(cmd, 0, "true\n", "")
+                    return real_sub_run(cmd, *a, **kw)
+                subprocess.run = _fail_show
                 try:
-                    check("unreadable git baseline history fails closed",
+                    check("real git show failure fails closed",
                           any("cannot read Surface baseline blob" in p for p in problems(load_todos())), True)
                 finally:
-                    globals()["_surface_baseline_history_envelope"] = saved_env_fn
+                    subprocess.run = real_sub_run
+                subprocess.run = _fake_shallow
+                try:
+                    check("shallow repository fails closed when baseline is non-empty",
+                          any("shallow repository cannot verify" in p for p in problems(load_todos())), True)
+                finally:
+                    subprocess.run = real_sub_run
+                # Historical malformed typo does not wedge future corrective commits once fixed.
+                gbase.write_text("NOT-A-REF\n", encoding="utf-8")
+                (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                _run_git("add", "todo")
+                _run_git("commit", "-q", "-m", "accidental malformed baseline")
+                gbase.unlink()
+                _run_git("add", "-A", "todo")
+                _run_git("commit", "-q", "-m", "fix malformed baseline by retiring it")
+                check("corrective commit after historical malformed baseline passes", problems(load_todos()), [])
             finally:
                 TODO_DIR = prev_td
                 globals()["SURFACE_BASELINE_ALLOWED"] = prev_allowed
