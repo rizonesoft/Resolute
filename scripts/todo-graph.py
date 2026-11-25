@@ -98,14 +98,30 @@ SURFACE_BASELINE_NAME = ".surface-baseline"
 SURFACE_REF_RE = re.compile(r"^D\d{2} T\d{2} §[1-9]\d*$")
 
 
-def load_surface_baseline() -> tuple[list[str], list[str]]:
+def _surface_baseline_committed_text() -> str | None:
+    """todo/.surface-baseline as HEAD has it, for the shrink-only rule (live tree only)."""
+    if TODO_DIR != REPO / "todo":
+        return None
+    proc = subprocess.run(
+        ["git", "-C", str(REPO), "show", f"HEAD:todo/{SURFACE_BASELINE_NAME}"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def load_surface_baseline(text: str | None = None) -> tuple[list[str], list[str]]:
     """Pre-migration stamped refs exempt from `**Surface:**` (shrink-only)."""
-    path = TODO_DIR / SURFACE_BASELINE_NAME
-    if not path.is_file():
-        return [], []
+    if text is None:
+        path = TODO_DIR / SURFACE_BASELINE_NAME
+        if not path.is_file():
+            return [], []
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return [], [f"unreadable ({exc})"]
     refs: list[str] = []
     bad: list[str] = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -518,6 +534,13 @@ def problems(todos: list[Todo]) -> list[str]:
             out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} already carries **Surface:**; remove it from the baseline")
             continue
         exempt_surface.add(ref)
+    committed_base = _surface_baseline_committed_text()
+    if committed_base is not None:
+        before_refs = set(load_surface_baseline(committed_base)[0])
+        for ref in base_refs:
+            if ref not in before_refs:
+                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, which HEAD does not list (baseline only shrinks)")
+                exempt_surface.discard(ref)
     for t in todos:
         out += [f"{t.path}: {e}" for e in t.fm_errors]
         for fld in ("id", "status", "title"):
@@ -801,9 +824,22 @@ def cmd_resolve(args) -> int:
     s = target.sections[sec]
     unmet = [dnn for _, dnn in g.unmet(target, sec)]
     if getattr(args, "json", False):
-        text = (TODO_DIR.parent / target.path).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-        m_body = re.search(rf"^## {sec}\. [^\n]*\n(.*?)(?=^##(?:\s|$)|\Z)", text, re.M | re.S)
-        body = m_body.group(1) if m_body else ""
+        lines = (TODO_DIR.parent / target.path).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").splitlines(keepends=True)
+        body_lines: list[str] = []
+        capturing = False
+        for ln in lines:
+            hm = BODY_RE.match(ln.rstrip("\n"))
+            if hm:
+                if capturing:
+                    break
+                if int(hm.group("num")) == sec:
+                    capturing = True
+                continue
+            if capturing:
+                if re.match(r"^##(?:\s|$)", ln):
+                    break
+                body_lines.append(ln)
+        body = "".join(body_lines)
         payload = {
             "path": target.path,
             "ref": target.ref(sec),
@@ -1472,6 +1508,17 @@ def cmd_self_test(_args) -> int:
             base_file.write_text("D00 T01 §2\n", encoding="utf-8")
             red("open section in Surface baseline is refused", "is open; baseline covers pre-migration stamped sections only",
                 FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n"))
+            base_file.write_bytes("D00 T01 §1\n".encode("utf-16"))
+            red("unreadable UTF-16 Surface baseline is refused cleanly", "unreadable",
+                FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
+            base_file.write_text("D00 T01 §1\n", encoding="utf-8")
+            saved_committed = globals()["_surface_baseline_committed_text"]
+            globals()["_surface_baseline_committed_text"] = lambda: ""
+            try:
+                red("grown Surface baseline is refused", "which HEAD does not list",
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
+            finally:
+                globals()["_surface_baseline_committed_text"] = saved_committed
             base_file.unlink()
 
             # plan --sync then --check.
