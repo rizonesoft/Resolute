@@ -1978,25 +1978,25 @@ No surface of its own: the plan writer in `scripts/todo-graph.py` and its self-t
 
 ## 49. Launcher Safety and Behaviour Hardening
 
-**Filed 2026-11-25** from the bounded C++ thread-safety and memory-safety hot-spot audit (`docs/reviews/2026-11-25-cpp-safety-audit.md`, findings #1, #2, #5, #11, #12, #13, #14, #17, #19 in `src/main.cpp`). Hardens `src/main.cpp` against out-of-range `WM_COMMAND` sidebar indices, sidebar category reorder mismatch, null-HWND `contentView.ShowEmpty()` desktop invalidations, Refresh rescanning/animation overlap, JSON metadata parsing edge cases, numeric size sorting and sort persistence across category filtering, explicit Light/Dark theme preservation on `ImmersiveColorSet`, `HICON` ownership cleanup, and `WM_PAINT` background brush reuse.
+**Filed 2026-11-25** from the bounded C++ thread-safety and memory-safety hot-spot audit (`docs/reviews/2026-11-25-cpp-safety-audit.md`, findings #2, #11, #12, #13, #14, #17, #19 in `src/main.cpp`; findings #1 and #5 were fixed immediately in `74d2020c`). Hardens `src/main.cpp` against sidebar category reorder mismatch, Refresh rescanning/animation overlap, JSON metadata parsing edge cases, numeric size sorting and sort persistence across category filtering, explicit Light/Dark theme preservation on `ImmersiveColorSet`, `HICON` ownership cleanup, and `WM_PAINT` background brush reuse.
 
 **Surface:** yes
-**Fidelity:** launcher main window behaviour, theme, and empty-state rendering against `DESIGN.md`.
-**Job:** launcher users browse, filter, sort, refresh, and theme extensions safely without crashes, stale results, or desktop redraw flicker. Consumer: the `Resolute.exe` launcher window.
-**Treatment:** validate sidebar `WM_COMMAND` bounds and sender HWND, resolve reordered category IDs, omit uncreated `contentView.ShowEmpty()`, wire real Refresh rescanning with single-flight animation, parse escaped/multiline JSON strings, sort Size numerically and preserve sort order across category switches, honour explicit Light/Dark mode on `ImmersiveColorSet`, release extracted `HICON` handles, and reuse the palette background brush in `WM_PAINT`. Cheaper substitute that fails the checkpoint: only bounds-checking `catIdx` while leaving reorder mismatch, null-HWND invalidation, or broken Refresh intact.
+**Fidelity:** launcher main window behaviour, theme, and rendering against `DESIGN.md`.
+**Job:** launcher users browse, filter, sort, refresh, and theme extensions safely without stale results or resource leaks. Consumer: the `Resolute.exe` launcher window.
+**Treatment:** resolve reordered category IDs, wire real Refresh rescanning with single-flight animation, parse escaped/multiline JSON strings, sort Size numerically and preserve sort order across category switches, honour explicit Light/Dark mode on `ImmersiveColorSet`, release extracted `HICON` handles, and reuse the palette background brush in `WM_PAINT`. Cheaper substitute that fails the checkpoint: leaving reorder mismatch or broken Refresh intact.
 **Chrome:** the launcher's existing sidebar, toolbar, list view, and status bar.
 
 **Build order:**
 
-1. Fix `src/main.cpp` safety and lifetime defects (#1 bounds/sender check on `IDC_SIDEBAR`, #2 reordered category lookup, #5 omit uncreated `contentView.ShowEmpty()`, #17 `DestroyIcon` ownership, #19 palette background brush reuse). Done when: sanitizer and unit tests cover every path.
+1. Fix `src/main.cpp` category reorder and resource cleanup (#2 reordered category lookup, #17 `DestroyIcon` ownership, #19 palette background brush reuse). Done when: sanitizer and unit tests cover every path.
 2. Fix `src/main.cpp` behaviour defects (#11 real Refresh rescan + single-flight progress animation, #12 JSON multiline/escaped-quote parser, #13 numeric Size sort + re-apply sort on category filter, #14 preserve explicit Light/Dark mode on `ImmersiveColorSet`). Done when: regression tests verify each behaviour.
 
-- [ ] Audit #1 & #2: Validate `IDC_SIDEBAR` `WM_COMMAND` sender HWND and bounds on `catIdx` in `src/main.cpp:318`, and resolve the selected category by stable ID (with `Resolute-SDK` `D01 T01 §8`) rather than assuming original `kCategories` order. Done when: out-of-range `WM_COMMAND` is ignored safely and reordered categories filter the right items.
-- [ ] Audit #5, #17, & #19: Remove or gate `contentView.ShowEmpty()` calls when `contentView` has no HWND (`src/main.cpp:429, 533`), destroy extracted `HICON` handles on rescan and shutdown (`src/main.cpp:133`), and reuse the palette background brush in `WM_PAINT` instead of per-frame create/delete and hardcoded `RGB(30, 30, 30)` (`src/main.cpp:454, 499`). Done when: startup triggers zero `InvalidateRect(nullptr, ...)` calls, icons are released on teardown, and `WM_PAINT` reuses `UpdateBrushes`.
+- [ ] Audit #2: Resolve the selected sidebar category in `src/main.cpp:318` by stable ID (with `Resolute-SDK` `D01 T01 §8`) rather than assuming original `kCategories` order. Done when: reordered categories filter the right items.
+- [ ] Audit #17 & #19: Destroy extracted `HICON` handles on rescan and shutdown (`src/main.cpp:133`), and reuse the palette background brush in `WM_PAINT` instead of per-frame create/delete and hardcoded `RGB(30, 30, 30)` (`src/main.cpp:454, 499`). Done when: icons are released on teardown and `WM_PAINT` reuses `UpdateBrushes`.
 - [ ] Audit #11, #12, #13, & #14: Make Refresh (`src/main.cpp:357`) rescan extensions with single-flight progress animation; handle multiline values and escaped quotes in extension metadata parsing (`src/main.cpp:54`); sort Size numerically and reapply active sort after `FilterByCategory` (`src/main.cpp:38, 386`); and only update the palette on `ImmersiveColorSet` (`src/main.cpp:443`) when the launcher is in Follow-System mode. Done when: unit tests verify each fix.
-- [ ] Commit: `"fix(launcher): harden sidebar dispatch, refresh, sorting, theme, and resource cleanup"`
+- [ ] Commit: `"fix(launcher): harden sidebar reorder, refresh, sorting, theme, and resource cleanup"`
 
-**Test checkpoint:** `pwsh scripts/test-sanitizer.ps1` and `pwsh scripts/check-all.ps1` pass with regression tests covering audit findings #1, #2, #5, #11, #12, #13, #14, #17, and #19.
+**Test checkpoint:** `pwsh scripts/test-sanitizer.ps1` and `pwsh scripts/check-all.ps1` pass with regression tests covering audit findings #2, #11, #12, #13, #14, #17, and #19.
 
 ## 50. Focus Guard, Hook, and UI Harness Hardening
 

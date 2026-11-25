@@ -103,11 +103,11 @@ LENS memory-safety: findings
 HIGHEST: P1
 OVERALL: needs-attention
 
-- Filed: D00 T04 §49 (#1 bounds and sender validation on `IDC_SIDEBAR` `WM_COMMAND` in `src/main.cpp:318`).
+- Implemented: #1 Added `resolute_launcher::ResolveSidebarCategory` in `src/launcher_guard.h` and validated `IDC_SIDEBAR` `WM_COMMAND` sender HWND and category index bounds in `src/main.cpp:316-322` in 74d2020c5c79c612fcf4c51b69ccfaab91792913; verified via `tests/sdk_safety_audit_test.cpp` (`Launcher ResolveSidebarCategory rejects wrong sender and out-of-range indices`, passing under sanitizer preset).
 - Filed: D00 T04 §49 (#2 reordered sidebar category resolution in `src/main.cpp:318`).
 - Filed: D00 T04 §50 (#3 fail-closed focus-guard evidence readback, per-request correlation, and locked `g_lost` in `tests/focus_guard.cpp:501`).
 - Filed: D00 T04 §50 (#4 cross-thread and adopted-process mouse capture verification in `tests/focus_guard.cpp:493`).
-- Filed: D00 T04 §49 (#5 omitting `contentView.ShowEmpty()` when `contentView` has no HWND in `src/main.cpp:429, 533`).
+- Implemented: #5 Guarded `contentView.UpdateDpi` and `contentView.ShowEmpty` in `src/main.cpp:432, 536` on `contentView.Handle()` and guarded `ContentView::Repaint`/`ShowEmpty` on `m_hwnd` in `Resolute-SDK` `3f0a2dbda6a1fb2d4f5ff33af2a3e9873b3c052e` (pinned in `sdk.json`) in 74d2020c5c79c612fcf4c51b69ccfaab91792913; verified via `tests/sdk_safety_audit_test.cpp` (`Uncreated ContentView ShowEmpty schedules no animation and does not repaint null HWND`, passing under sanitizer preset).
 - Filed: D00 T04 §50 (#6 proving observer thread exit before closing synchronization handles in `tests/focus_guard.cpp:279-312`).
 - Filed: D00 T04 §50 (#7 RAII popup driver timer cleanup and `WM_QUIT` preservation in `tests/ui_headful_test.cpp:111`).
 - Filed: D00 T04 §50 (#8 bounding modal overflow menu dismissal on worker deadline expiry in `tests/ui_headful_test.cpp:225-238`).
