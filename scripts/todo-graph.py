@@ -117,24 +117,44 @@ SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
 })
 
 
-def _section_has_surface_at_rev(repo_root: Path, sha: str, rel_path: str, sec_num: int) -> tuple[bool, str]:
-    """Whether `## <sec_num>.` in `sha:rel_path` carries a `**Surface:**` line; fails closed on git error."""
-    ls = subprocess.run(
-        ["git", "-C", str(repo_root), "ls-tree", sha, "--", rel_path],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
-    if ls.returncode != 0:
-        return False, f"cannot inspect {rel_path} at {sha[:12]}"
-    if not ls.stdout.strip():
+def _find_todo_path_at_rev(repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]]) -> tuple[str | None, int, str]:
+    """Locate `ref` (`DNN TNN §N`) inside commit `sha` by DNN TNN identity (survives TODO renames)."""
+    m = re.fullmatch(r"D(\d{2}) T(\d{2}) §([1-9]\d*)", ref)
+    if not m:
+        return None, 0, ""
+    if sha not in tree_cache:
+        ls = subprocess.run(
+            ["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", sha, "--", "todo/"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if ls.returncode != 0:
+            return None, 0, f"cannot list todo/ at {sha[:12]}"
+        tree_cache[sha] = [ln.strip() for ln in ls.stdout.splitlines() if ln.strip()]
+    pat = re.compile(rf"^todo/{m.group(1)}-[^/]+/TODO-{m.group(2)}-[^/]+\.md$")
+    matches = [p for p in tree_cache[sha] if pat.fullmatch(p)]
+    return (matches[0] if len(matches) == 1 else None), int(m.group(3)), ""
+
+
+def _section_has_surface_at_rev(
+    repo_root: Path, sha: str, ref: str, tree_cache: dict[str, list[str]], blob_cache: dict[tuple[str, str], str]
+) -> tuple[bool, str]:
+    """Whether `ref` in commit `sha` carries a valid `**Surface:**` line (resolves by DNN TNN across renames)."""
+    rel_path, sec_num, err = _find_todo_path_at_rev(repo_root, sha, ref, tree_cache)
+    if err:
+        return False, err
+    if not rel_path:
         return False, ""
-    show = subprocess.run(
-        ["git", "-C", str(repo_root), "show", f"{sha}:{rel_path}"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
-    if show.returncode != 0:
-        return False, f"cannot read {rel_path} at {sha[:12]}"
+    key = (sha, rel_path)
+    if key not in blob_cache:
+        show = subprocess.run(
+            ["git", "-C", str(repo_root), "show", f"{sha}:{rel_path}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if show.returncode != 0:
+            return False, f"cannot read {rel_path} at {sha[:12]}"
+        blob_cache[key] = show.stdout.replace("\r\n", "\n")
     capturing = False
-    for ln in show.stdout.replace("\r\n", "\n").splitlines():
+    for ln in blob_cache[key].splitlines():
         hm = BODY_RE.match(ln)
         if hm:
             if capturing:
@@ -176,6 +196,8 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
     if not commits:
         return None, "no committed Surface baseline history found at this checkout"
     envelope: set[str] | None = None
+    tree_cache: dict[str, list[str]] = {}
+    blob_cache: dict[tuple[str, str], str] = {}
     for sha in commits:
         ls = subprocess.run(
             ["git", "-C", str(repo_root), "ls-tree", sha, "--", f"todo/{SURFACE_BASELINE_NAME}"],
@@ -197,22 +219,32 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
                 why = detail[0] if detail else f"exit {show.returncode}"
                 return None, f"cannot read Surface baseline blob at {sha[:12]} ({why})"
             refs, bad = load_surface_baseline(show.stdout)
-            valid_snap = not bad and (SURFACE_BASELINE_ALLOWED is None or set(refs).issubset(SURFACE_BASELINE_ALLOWED))
+            base_set = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else (envelope or set(refs))
+            in_refs = set(refs) & base_set
+            # Check every listed ref in `in_refs`: if a listed ref already carried Surface at `sha`,
+            # that snapshot is stale/mistyped (e.g. mistyping B as A after giving A Surface) and A is retired.
+            stale_listed: set[str] = set()
+            for cand_ref in sorted(in_refs):
+                has_surf, err = _section_has_surface_at_rev(repo_root, sha, cand_ref, tree_cache, blob_cache)
+                if err:
+                    return None, err
+                if has_surf:
+                    stale_listed.add(cand_ref)
+            valid_snap = (
+                not bad
+                and not stale_listed
+                and (SURFACE_BASELINE_ALLOWED is None or set(refs).issubset(SURFACE_BASELINE_ALLOWED))
+            )
             if valid_snap:
-                snap = set(refs)
+                snap = in_refs
             else:
-                # Mixed/typo snapshot: keep exemptions whose section still had no Surface line at `sha`,
-                # while still retiring any ref absent from `refs` whose section genuinely carried Surface at `sha`.
-                base_set = set(SURFACE_BASELINE_ALLOWED) if SURFACE_BASELINE_ALLOWED is not None else (envelope or set())
-                kept = set(refs) & base_set
-                for cand_ref in sorted(base_set - kept):
-                    if ref_paths and cand_ref in ref_paths:
-                        rpath, rnum = ref_paths[cand_ref]
-                        has_surf, err = _section_has_surface_at_rev(repo_root, sha, rpath, rnum)
-                        if err:
-                            return None, err
-                        if not has_surf:
-                            kept.add(cand_ref)
+                kept = in_refs - stale_listed
+                for cand_ref in sorted(base_set - in_refs):
+                    has_surf, err = _section_has_surface_at_rev(repo_root, sha, cand_ref, tree_cache, blob_cache)
+                    if err:
+                        return None, err
+                    if not has_surf:
+                        kept.add(cand_ref)
                 snap = kept
         envelope = snap if envelope is None else (envelope & snap)
     return envelope, ""
@@ -1787,6 +1819,40 @@ def cmd_self_test(_args) -> int:
                 (mix_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
                 xbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
                 check("gap 12: reverting A after mixed typo commit is refused",
+                      any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                # Gap 12 rename case: renaming A's TODO file while keeping D00 T01 identity still catches A's retirement!
+                (mix_tmp / "todo" / "00-core" / "TODO-01-alpha.md").rename(mix_tmp / "todo" / "00-core" / "TODO-01-renamed.md")
+                (mix_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-renamed.md](./TODO-01-renamed.md)\n", encoding="utf-8")
+                check("gap 12: reverting A after renaming its TODO file is still refused",
+                      any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
+                # Gap 9 swap-typo case: A gets Surface, baseline mistypes B as A (refs=[A]); A stays retired while fixing B passes!
+                swap_tmp = Path(tmp) / "git-swap-repo"
+                (swap_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (swap_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (swap_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (swap_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (swap_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (swap_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                sbase = swap_tmp / "todo" / SURFACE_BASELINE_NAME
+                sbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                def _run_sgit(*gargs):
+                    subprocess.run(["git", "-C", str(swap_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_sgit("init", "-q")
+                _run_sgit("config", "user.email", "test@example.com")
+                _run_sgit("config", "user.name", "Test")
+                _run_sgit("add", "todo")
+                _run_sgit("commit", "-q", "-m", "both A and B exempted")
+                # Mistype B as A while giving A Surface (committed baseline lists only A).
+                (swap_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                sbase.write_text("D00 T01 §1\n", encoding="utf-8")
+                _run_sgit("add", "todo")
+                _run_sgit("commit", "-q", "-m", "retire A and mistype B as A")
+                TODO_DIR = swap_tmp / "todo"
+                sbase.write_text("D01 T01 §1\n", encoding="utf-8")
+                check("gap 9: fixing B mistyped as A while keeping A retired passes", problems(load_todos()), [])
+                (swap_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                sbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                check("gap 9: retired A remains refused after swap-typo commit",
                       any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
                 globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
                 # Source archive extracted inside an enclosing git repo with no baseline history fails closed (gap 1).
