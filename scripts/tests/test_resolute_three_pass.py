@@ -75,6 +75,7 @@ class ResoluteThreePassTests(unittest.TestCase):
         self.assertEqual(sch["conditional"], [
             {"lenses": ["design-plan"], "passes": ["plan"], "paths": ["src/", "DESIGN.md"]},
             {"lenses": ["design"], "passes": ["round", "reconciliation"], "paths": ["src/", "DESIGN.md"]},
+            {"lenses": ["thread-safety", "memory-safety"], "passes": ["round", "reconciliation"], "paths": ["src/", "tests/"]},
         ])
         launcher = (SCRIPTS / "start-unattended-run.ps1").read_text(encoding="utf-8")
         self.assertIn("[ValidateSet('claude', 'agy')]", launcher)

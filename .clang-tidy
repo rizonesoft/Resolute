@@ -5,15 +5,16 @@
 # ratchet (`todo/.tidy-baseline`) that only moves down.
 #
 # What is in: the families that find defects rather than style opinions.
-#   bugprone-*        real mistakes: misuse, narrowing, dangling, bad casts
-#   clang-analyzer-*  path-sensitive analysis: leaks, null derefs, uninit reads
+#   bugprone-*        real mistakes: misuse, dangling, bad casts, use-after-move
+#   clang-analyzer-*  path-sensitive analysis: leaks, null derefs, uninit reads, bounds
+#   concurrency-*     thread-safety hazards (mt-unsafe calls, async cancel type)
 #   performance-*     copies and conversions that cost something
 #   misc-*            the leftovers that are still defects
 #
 # What is out, and why, so the next person does not re-litigate it:
 #   modernize-*       churn across the whole intake for no behavioural gain
 #   readability-*     style, and DESIGN.md is where style is decided
-#   *-magic-numbers   a Direct2D surface is made of them
+#   readability-magic-numbers   a Direct2D surface is made of them
 #   misc-non-private-member-variables-in-classes  the control structs are PODs
 #   misc-include-cleaner  reports Win32 umbrella headers as unused
 #   misc-const-correctness  see below
@@ -29,6 +30,7 @@ Checks: >
   -*,
   bugprone-*,
   clang-analyzer-*,
+  concurrency-*,
   performance-*,
   misc-*,
   -bugprone-easily-swappable-parameters,
@@ -37,8 +39,7 @@ Checks: >
   -misc-include-cleaner,
   -misc-use-anonymous-namespace,
   -misc-const-correctness,
-  -readability-magic-numbers,
-  -bugprone-magic-numbers
+  -readability-magic-numbers
 
 # Our code only. A dependency is not ours to fix, which is the same rule the
 # warning policy states: `cmake/ResoluteWarnings.cmake`.
