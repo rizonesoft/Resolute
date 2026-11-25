@@ -32,31 +32,56 @@ TEST_CASE("Launcher WndProc ignores out-of-range and wrong-sender IDC_SIDEBAR WM
     REQUIRE(hwnd != nullptr);
     EnableWindow(hwnd, FALSE);
 
+    // Seed two distinguishable categories so accepted vs rejected commands are observable.
+    g_allItems.clear();
+    {
+        rui::ListItem a;
+        a.cells = {L"ItemA", L"1.0", L"1 KB", rui::kCategories[1].label, L"A"};
+        a.category = rui::kCategories[1].label;
+        g_allItems.push_back(std::move(a));
+
+        rui::ListItem b;
+        b.cells = {L"ItemB", L"1.0", L"1 KB", rui::kCategories[2].label, L"B"};
+        b.category = rui::kCategories[2].label;
+        g_allItems.push_back(std::move(b));
+    }
+    FilterByCategory(rui::kCategories[0].label);
+    REQUIRE(g_filteredItems.size() == 2);
+
     // Out-of-range category index from the real sidebar HWND must not index kCategories[99].
     LRESULT r1 = SendMessageW(hwnd, WM_COMMAND,
         MAKEWPARAM(IDC_SIDEBAR, 99),
         reinterpret_cast<LPARAM>(app.sidebar.Handle()));
     REQUIRE(r1 == 0);
+    REQUIRE(g_filteredItems.size() == 2);
 
-    // Out-of-range boundary (kCategoryCount) must be rejected.
+    // Out-of-range boundary (kCategoryCount) must be rejected without mutating state.
     LRESULT r2 = SendMessageW(hwnd, WM_COMMAND,
         MAKEWPARAM(IDC_SIDEBAR, rui::kCategoryCount),
         reinterpret_cast<LPARAM>(app.sidebar.Handle()));
     REQUIRE(r2 == 0);
+    REQUIRE(g_filteredItems.size() == 2);
 
-    // Wrong sender HWND with valid index 0 must be rejected.
+    // Wrong sender HWND with valid index 1 must be rejected and preserve g_filteredItems.
     LRESULT r3 = SendMessageW(hwnd, WM_COMMAND,
-        MAKEWPARAM(IDC_SIDEBAR, 0),
+        MAKEWPARAM(IDC_SIDEBAR, 1),
         reinterpret_cast<LPARAM>(hwnd));
     REQUIRE(r3 == 0);
+    REQUIRE(g_filteredItems.size() == 2);
 
-    // Valid sidebar notification succeeds cleanly.
+    // Valid sidebar notification with index 1 must be accepted and narrow g_filteredItems to 1.
     LRESULT r4 = SendMessageW(hwnd, WM_COMMAND,
-        MAKEWPARAM(IDC_SIDEBAR, 0),
+        MAKEWPARAM(IDC_SIDEBAR, 1),
         reinterpret_cast<LPARAM>(app.sidebar.Handle()));
     REQUIRE(r4 == 0);
+    REQUIRE(g_filteredItems.size() == 1);
+    REQUIRE(g_filteredItems[0]->category == rui::kCategories[1].label);
 
     DestroyWindow(hwnd);
+    REQUIRE(g_app == nullptr);
+    REQUIRE(g_mainHwnd == nullptr);
+    g_allItems.clear();
+    g_filteredItems.clear();
     // Drain WM_QUIT posted by WndProc's WM_DESTROY so later cases are unaffected.
     MSG qm{};
     PeekMessageW(&qm, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE);

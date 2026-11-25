@@ -464,6 +464,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 1;
 
     case WM_DESTROY:
+        if (g_mainHwnd == hwnd) {
+            rui::Theme::SetRepaintCallback(nullptr);
+            g_app = nullptr;
+            g_mainHwnd = nullptr;
+        }
         if (app) app->DestroyBrushes();
         PostQuitMessage(0);
         return 0;
