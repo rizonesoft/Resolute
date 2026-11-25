@@ -99,6 +99,7 @@ track: W1
 |  45   |   §45   | Skill numbering and stamp separator follow-ups | §44          |  [x]   |
 |  46   |   §46   | Plan rows outside phase tables refused       | --           |  [x]   |
 |  47   |   §47   | Plan sync publishes atomically, with readback | --           |  [x]   |
+|  48   |   §48   | Stamp and validate gate replaying pin lenses  | --           |  [ ]   |
 
 ---
 
@@ -1954,6 +1955,24 @@ No surface of its own: the plan writer in `scripts/todo-graph.py` and its self-t
 > **CRUD:** applicable | the plan file's write path driven end to end in the self-test and on the real tree: published, read back as bytes, and on every injected failure before the replace read back unchanged
 > **Duration:** 2026-11-12T21:32:48Z to 2026-11-12T21:58:40Z
 > **Implementer:** Claude Fable 5.2 (claude-fable-5-2)
+
+## 48. Stamp and Validate Gate Replaying Pin Lenses
+
+**Filed 2026-11-25** from `Conclave-SDK` `D00 T03 §12`. Resolute's custom `scripts/todo-graph.py` has no `stamp` subcommand and its `validate` check does not replay `.conclave/reviewers.toml` over a section's changed files, so a writer following `.claude/skills/review-todo-section/SKILL.md` Step 7 (writing `> **Verified:**`, flipping `[x]`, and running `plan --sync` + `validate`) can complete a section whose review omitted a required lens such as `LENS design:`, `LENS thread-safety:`, or `LENS memory-safety:`.
+
+**Surface:** no
+
+**Build order:**
+
+1. Add a `stamp` subcommand and a `validate` enforcement check in `scripts/todo-graph.py` that replays the initiating pin's schedule over the full commit range from the plan review's candidate through each pass's candidate. Done when: `self-test` covers every required pass and refusal case.
+2. Pin pre-migration stamped sections shrink-only so no newly stamped section can bypass the gate by editing `Verified:` and `[x]` directly, and update `.{claude,agents,codex}/skills/review-todo-section/SKILL.md` to stamp through the gate. Done when: `validate` refuses a hand-stamped section missing a required lens.
+
+- [ ] Add `scripts/todo-graph.py stamp <ref>` and enforce the same lens/receipt replay inside `scripts/todo-graph.py validate` (Resolute's actual completion path run by `review-todo-section` Step 7, `tools/githooks/pre-commit`, and `.github/workflows/plan.yml`), with pre-migration stamped refs pinned shrink-only so hand-writing `> **Verified:**` and `[x]` cannot bypass enforcement. Done when: a newly stamped section missing a required lens makes both `stamp` and `validate` exit non-zero naming the missing lens. Cheaper substitute: an optional `stamp` helper that `validate` does not enforce, which hand-stamping bypasses.
+- [ ] Bind replay evidence to the section and reviewed pass: read the initiating `.conclave/reviewers.toml` committed at the plan review's candidate (not only current `HEAD`), derive the changed paths across the full range from the plan candidate through each pass's candidate (not only the final commit), evaluate required lenses per pass (`plan`, `round`, `completion`, `reconciliation`) via `scripts/review_pin.py`, and refuse any missing `LENS <name>:` line on that pass. Done when: `self-test` proves a `Surface: no` section that touched a `src/` or `DESIGN.md` file in an early commit and only docs in the final commit is refused when `LENS design:` is missing from `round`, refused when `LENS design:` is missing from `reconciliation`, and accepted when `LENS design:` is present or when only non-design paths changed.
+- [ ] Update `.claude/skills/review-todo-section/SKILL.md`, `.agents/skills/review-todo-section/SKILL.md`, and `.codex/skills/review-todo-section/SKILL.md` Step 7 so completion uses `python scripts/todo-graph.py stamp` followed by `plan --sync` and `validate`. Done when: all three skill copies name `todo-graph.py stamp` and match `validate`.
+- [ ] Commit: `"workspace: enforce pin lens replay in stamp and validate"`
+
+**Test checkpoint:** `python scripts/todo-graph.py self-test` passes with fixtures driving the actual completion path (`stamp` and `validate`): (1) a `Surface: no` section touching `src/` in an early commit is refused when `LENS design:` is absent from `round`, (2) refused when `LENS design:` is absent from `reconciliation`, (3) accepted when all required lenses are present, (4) accepted when only non-design/non-C++ paths changed, and (5) a hand-written `Verified:` + `[x]` missing a required lens is refused by `validate`; `python scripts/todo-graph.py validate` and `plan --check` exit 0 on the live tree.
 
 ## Verification
 
