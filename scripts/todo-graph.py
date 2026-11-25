@@ -253,6 +253,23 @@ def _surface_baseline_history_envelope(repo_root: Path, ref_paths: dict[str, tup
                         kept.add(cand_ref)
                 snap = kept
         envelope = snap if envelope is None else (envelope & snap)
+    if envelope:
+        surf_log = subprocess.run(
+            ["git", "-C", str(repo_root), "log", "--full-history", "-m", "-G", r"\*\*Surface:\*\*", "--format=%H", "--", "todo/"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if surf_log.returncode != 0:
+            detail = (surf_log.stderr or surf_log.stdout).strip().splitlines()
+            why = detail[0] if detail else f"exit {surf_log.returncode}"
+            return None, f"cannot scan Surface history ({why})"
+        surf_commits = list(dict.fromkeys(c.strip() for c in surf_log.stdout.splitlines() if c.strip()))
+        for sha in surf_commits:
+            for cand_ref in sorted(list(envelope)):
+                has_surf, err = _section_has_surface_at_rev(repo_root, sha, cand_ref, tree_cache, blob_cache)
+                if err:
+                    return None, err
+                if has_surf:
+                    envelope.discard(cand_ref)
     return envelope, ""
 
 
@@ -1880,6 +1897,36 @@ def cmd_self_test(_args) -> int:
                 dbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
                 TODO_DIR = dup_tmp / "todo"
                 check("gap 9: correcting duplicate-typo [A, A] back to [A, B] passes", problems(load_todos()), [])
+                # Gap 1/12 split-commit migration: commit 1 removes A & mistypes B, commit 2 adds Surface to A without touching baseline, commit 3 reverts both.
+                split_tmp = Path(tmp) / "git-split-repo"
+                (split_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (split_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (split_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (split_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (split_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                (split_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(mix_b_stamped, encoding="utf-8")
+                spbase = split_tmp / "todo" / SURFACE_BASELINE_NAME
+                spbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                def _run_spgit(*gargs):
+                    subprocess.run(["git", "-C", str(split_tmp), *gargs], check=True, capture_output=True, text=True)
+                _run_spgit("init", "-q")
+                _run_spgit("config", "user.email", "test@example.com")
+                _run_spgit("config", "user.name", "Test")
+                _run_spgit("add", "todo")
+                _run_spgit("commit", "-q", "-m", "both A and B exempted")
+                spbase.write_text("D01 T01 §999\n", encoding="utf-8")
+                _run_spgit("add", "todo")
+                _run_spgit("commit", "-q", "-m", "commit 1: remove A and mistype B")
+                (split_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                _run_spgit("add", "todo")
+                _run_spgit("commit", "-q", "-m", "commit 2: add Surface to A without touching baseline")
+                (split_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(mix_a_nosurf, encoding="utf-8")
+                spbase.write_text("D00 T01 §1\nD01 T01 §1\n", encoding="utf-8")
+                _run_spgit("add", "todo")
+                _run_spgit("commit", "-q", "-m", "commit 3: revert A body and baseline")
+                TODO_DIR = split_tmp / "todo"
+                check("gap 1/12: split-commit retirement of A without baseline edit is refused after revert",
+                      any("adds D00 T01 §1" in p for p in problems(load_todos())), True)
                 # Gap 9 swap-typo case: A gets Surface, baseline mistypes B as A (refs=[A]); A stays retired while fixing B passes!
                 swap_tmp = Path(tmp) / "git-swap-repo"
                 (swap_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
