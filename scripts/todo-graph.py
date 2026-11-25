@@ -140,7 +140,7 @@ def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None
         return None, f"cannot read Surface baseline git history ({why})"
     commits = [c.strip() for c in log.stdout.splitlines() if c.strip()]
     if not commits:
-        return None, ""
+        return None, "no committed Surface baseline history found at this checkout"
     envelope: set[str] | None = None
     for sha in commits:
         ls = subprocess.run(
@@ -162,9 +162,11 @@ def _surface_baseline_history_envelope(repo_root: Path) -> tuple[set[str] | None
                 detail = (show.stderr or show.stdout).strip().splitlines()
                 why = detail[0] if detail else f"exit {show.returncode}"
                 return None, f"cannot read Surface baseline blob at {sha[:12]} ({why})"
-            # Skip malformed historical snapshots so a mistyped ref in a bad commit is not treated as a retirement.
+            # Only valid baseline snapshots (well-formed refs within the migration set) shrink the envelope;
+            # a broken commit with a malformed line or unknown ref (e.g. mistyped section number) could never
+            # pass validate and is not a valid retirement.
             refs, bad = load_surface_baseline(show.stdout)
-            if bad:
+            if bad or (SURFACE_BASELINE_ALLOWED is not None and not set(refs).issubset(SURFACE_BASELINE_ALLOWED)):
                 continue
             snap = set(refs)
         envelope = snap if envelope is None else (envelope & snap)
@@ -1691,12 +1693,29 @@ def cmd_self_test(_args) -> int:
                 _run_tgit("commit", "-q", "-m", "valid baseline")
                 tbase.write_text("D00 T01 §1x\n", encoding="utf-8")
                 _run_tgit("add", "todo")
-                _run_tgit("commit", "-q", "-m", "mistyped baseline ref")
+                _run_tgit("commit", "-q", "-m", "malformed baseline ref")
+                tbase.write_text("D00 T01 §999\n", encoding="utf-8")
+                _run_tgit("add", "todo")
+                _run_tgit("commit", "-q", "-m", "mistyped section number")
                 tbase.write_text("D00 T01 §1\n", encoding="utf-8")
                 _run_tgit("add", "todo")
                 _run_tgit("commit", "-q", "-m", "fix mistyped baseline ref")
                 TODO_DIR = typo_tmp / "todo"
-                check("correcting a mistyped historical ref while keeping the exemption passes", problems(load_todos()), [])
+                check("correcting malformed or mistyped-number historical ref while keeping exemption passes", problems(load_todos()), [])
+                # Source archive extracted inside an enclosing git repo with no baseline history fails closed (gap 1).
+                nested_tmp = git_tmp / "extracted-archive"
+                (nested_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+                (nested_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+                (nested_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+                (nested_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+                (nested_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(FIXTURE_B, encoding="utf-8")
+                (nested_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
+                )
+                (nested_tmp / "todo" / SURFACE_BASELINE_NAME).write_text("D00 T01 §1\n", encoding="utf-8")
+                TODO_DIR = nested_tmp / "todo"
+                check("archive extracted inside enclosing git repo with no baseline history fails closed",
+                      any("no committed Surface baseline history" in p for p in problems(load_todos())), True)
                 # Merge regression (--full-history, gap 11): side branch keeps old baseline while main retires it,
                 # then merge resolves to side's old baseline; --full-history catches main's retirement.
                 merge_tmp = Path(tmp) / "git-merge-repo"
