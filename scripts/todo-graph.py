@@ -95,26 +95,49 @@ SURFACE_FIELD_RE = re.compile(r"^(?:> )?\*\*(?P<name>Surface|Fidelity|Job|Treatm
 SURFACE_ALLOWED = ("yes", "no")
 SURFACE_REQUIRED = ("Fidelity", "Job", "Treatment", "Chrome")
 SURFACE_BASELINE_NAME = ".surface-baseline"
-SURFACE_BASELINE_EPOCH = "e50159800f6ef7eb0d2bc5c9b2bddc3debb2f396"
 SURFACE_REF_RE = re.compile(r"^D\d{2} T\d{2} §[1-9]\d*$")
+SURFACE_BASELINE_ALLOWED: frozenset[str] = frozenset({
+    'D00 T01 §1', 'D00 T01 §2', 'D00 T01 §3', 'D00 T01 §4', 'D00 T01 §5', 'D00 T01 §6',
+    'D00 T01 §8', 'D00 T01 §9', 'D00 T01 §10', 'D00 T01 §11', 'D00 T02 §1', 'D00 T02 §2',
+    'D00 T02 §3', 'D00 T02 §4', 'D00 T02 §5', 'D00 T02 §6', 'D00 T02 §7', 'D00 T02 §8',
+    'D00 T02 §9', 'D00 T02 §10', 'D00 T02 §11', 'D00 T02 §12', 'D00 T02 §13', 'D00 T02 §14',
+    'D00 T03 §1', 'D00 T03 §2', 'D00 T03 §3', 'D00 T03 §4', 'D00 T04 §1', 'D00 T04 §2',
+    'D00 T04 §3', 'D00 T04 §4', 'D00 T04 §5', 'D00 T04 §6', 'D00 T04 §7', 'D00 T04 §8',
+    'D00 T04 §9', 'D00 T04 §10', 'D00 T04 §11', 'D00 T04 §12', 'D00 T04 §13', 'D00 T04 §14',
+    'D00 T04 §15', 'D00 T04 §16', 'D00 T04 §17', 'D00 T04 §18', 'D00 T04 §19', 'D00 T04 §20',
+    'D00 T04 §21', 'D00 T04 §22', 'D00 T04 §24', 'D00 T04 §27', 'D00 T04 §29', 'D00 T04 §30',
+    'D00 T04 §31', 'D00 T04 §32', 'D00 T04 §33', 'D00 T04 §34', 'D00 T04 §35', 'D00 T04 §36',
+    'D00 T04 §37', 'D00 T04 §38', 'D00 T04 §39', 'D00 T04 §40', 'D00 T04 §41', 'D00 T04 §44',
+    'D00 T04 §45', 'D00 T04 §46', 'D00 T04 §47', 'D00 T05 §1', 'D00 T05 §2', 'D00 T05 §3',
+    'D00 T06 §1', 'D00 T06 §2', 'D01 T03 §1', 'D01 T03 §2', 'D01 T03 §3', 'D01 T03 §4',
+    'D01 T03 §5', 'D01 T03 §6', 'D01 T03 §7', 'D07 T01 §1', 'D07 T01 §2', 'D07 T01 §3',
+    'D07 T01 §4', 'D07 T01 §5', 'D07 T01 §6', 'D07 T01 §7', 'D07 T01 §8', 'D07 T01 §9',
+    'D07 T01 §11', 'D09 T01 §1', 'D09 T01 §2', 'D09 T01 §3', 'D09 T01 §4', 'D09 T01 §5',
+    'D09 T01 §6',
+})
 
 
-def _surface_baseline_committed_text() -> tuple[str | None, str]:
-    """Immutable migration-epoch todo/.surface-baseline (live tree only); fails closed on git error."""
-    if TODO_DIR != REPO / "todo":
-        return None, ""
+def _surface_baseline_at_rev(repo_root: Path, rev: str) -> tuple[set[str] | None, str]:
+    """Read todo/.surface-baseline at a git revision; returns (None, '') when absent/shallow, (None, err) on git error."""
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(REPO), "show", f"{SURFACE_BASELINE_EPOCH}:todo/{SURFACE_BASELINE_NAME}"],
+        has_rev = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except OSError as exc:
-        return None, f"cannot read historical Surface baseline authority at {SURFACE_BASELINE_EPOCH[:12]} ({exc})"
+        return None, f"cannot run git to verify shrink-only Surface baseline at {rev} ({exc})"
+    if has_rev.returncode != 0:
+        return None, ""
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", f"{rev}:todo/{SURFACE_BASELINE_NAME}"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip().splitlines()
-        why = detail[0] if detail else f"exit {proc.returncode}"
-        return None, f"cannot read historical Surface baseline authority at {SURFACE_BASELINE_EPOCH[:12]} ({why})"
-    return proc.stdout, ""
+        return None, ""
+    refs, bad = load_surface_baseline(proc.stdout)
+    if bad:
+        return None, f"malformed historical Surface baseline at {rev}"
+    return set(refs), ""
 
 
 def load_surface_baseline(text: str | None = None) -> tuple[list[str], list[str]]:
@@ -542,16 +565,31 @@ def problems(todos: list[Todo]) -> list[str]:
             out.append(f"todo/{SURFACE_BASELINE_NAME}: {ref} already carries **Surface:**; remove it from the baseline")
             continue
         exempt_surface.add(ref)
-    committed_base, auth_err = _surface_baseline_committed_text()
-    if auth_err:
-        out.append(f"todo/{SURFACE_BASELINE_NAME}: {auth_err}")
-        exempt_surface.clear()
-    elif committed_base is not None:
-        before_refs = set(load_surface_baseline(committed_base)[0])
+    if SURFACE_BASELINE_ALLOWED is not None:
         for ref in base_refs:
-            if ref not in before_refs:
-                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, which migration epoch {SURFACE_BASELINE_EPOCH[:12]} does not list (baseline only shrinks)")
+            if ref not in SURFACE_BASELINE_ALLOWED:
+                out.append(f"todo/{SURFACE_BASELINE_NAME}: adds {ref}, outside the pre-migration historical set (baseline only shrinks)")
                 exempt_surface.discard(ref)
+    repo_root = TODO_DIR.parent
+    if (repo_root / ".git").exists():
+        head_refs, head_err = _surface_baseline_at_rev(repo_root, "HEAD")
+        if head_err:
+            out.append(f"todo/{SURFACE_BASELINE_NAME}: {head_err}")
+            exempt_surface.clear()
+        elif head_refs is not None:
+            for ref in base_refs:
+                if ref not in head_refs:
+                    out.append(f"todo/{SURFACE_BASELINE_NAME}: re-adds {ref}, which HEAD does not list (baseline only shrinks)")
+                    exempt_surface.discard(ref)
+            parent_refs, parent_err = _surface_baseline_at_rev(repo_root, "HEAD~1")
+            if parent_err:
+                out.append(f"todo/{SURFACE_BASELINE_NAME}: {parent_err}")
+                exempt_surface.clear()
+            elif parent_refs is not None:
+                for ref in sorted(head_refs):
+                    if ref not in parent_refs:
+                        out.append(f"todo/{SURFACE_BASELINE_NAME}: HEAD re-adds {ref}, which HEAD~1 does not list (baseline only shrinks)")
+                        exempt_surface.discard(ref)
     for t in todos:
         out += [f"{t.path}: {e}" for e in t.fm_errors]
         for fld in ("id", "status", "title"):
@@ -1513,9 +1551,14 @@ def cmd_self_test(_args) -> int:
                     FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", full_surface + f"**{fld}:** extra\n"))
             base_file = root / SURFACE_BASELINE_NAME
             base_file.write_text("D00 T01 §1\n", encoding="utf-8")
-            check("baselined stamped section validates without Surface",
-                  found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
-            red("baselined stamped section with Surface is stale", "already carries **Surface:**", FIXTURE_A)
+            saved_allowed0 = globals()["SURFACE_BASELINE_ALLOWED"]
+            globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
+            try:
+                check("baselined stamped section validates without Surface",
+                      found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
+                red("baselined stamped section with Surface is stale", "already carries **Surface:**", FIXTURE_A)
+            finally:
+                globals()["SURFACE_BASELINE_ALLOWED"] = saved_allowed0
             base_file.write_text("D00 T01 §2\n", encoding="utf-8")
             red("open section in Surface baseline is refused", "is open; baseline covers pre-migration stamped sections only",
                 FIXTURE_A.replace("## 2. Second\n\n**Surface:** no\n", "## 2. Second\n"))
@@ -1523,16 +1566,62 @@ def cmd_self_test(_args) -> int:
             red("unreadable UTF-16 Surface baseline is refused cleanly", "unreadable",
                 FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             base_file.write_text("D00 T01 §1\n", encoding="utf-8")
-            saved_committed = globals()["_surface_baseline_committed_text"]
-            globals()["_surface_baseline_committed_text"] = lambda: ("", "")
+            saved_allowed = globals()["SURFACE_BASELINE_ALLOWED"]
+            globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
             try:
-                red("grown Surface baseline is refused", "does not list (baseline only shrinks)",
-                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
-                globals()["_surface_baseline_committed_text"] = lambda: (None, "cannot read historical Surface baseline authority")
-                red("unreadable Surface baseline authority fails closed", "cannot read historical Surface baseline authority",
+                check("baselined stamped section in allowed set validates without Surface",
+                      found(FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n")), [])
+                globals()["SURFACE_BASELINE_ALLOWED"] = frozenset()
+                red("post-migration ref added to Surface baseline is refused on clean checkout",
+                    "outside the pre-migration historical set",
                     FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"))
             finally:
-                globals()["_surface_baseline_committed_text"] = saved_committed
+                globals()["SURFACE_BASELINE_ALLOWED"] = saved_allowed
+            # Real git repo test: monotonic shrink-only across HEAD and HEAD~1 plus clean shallow commit.
+            git_tmp = Path(tmp) / "git-baseline-repo"
+            (git_tmp / "todo" / "00-core").mkdir(parents=True, exist_ok=True)
+            (git_tmp / "todo" / "01-app").mkdir(parents=True, exist_ok=True)
+            (git_tmp / "todo" / "00-core" / "INDEX.md").write_text("[TODO-01-alpha.md](./TODO-01-alpha.md)\n", encoding="utf-8")
+            (git_tmp / "todo" / "01-app" / "INDEX.md").write_text("[TODO-01-beta.md](./TODO-01-beta.md)\n", encoding="utf-8")
+            (git_tmp / "todo" / "01-app" / "TODO-01-beta.md").write_text(FIXTURE_B, encoding="utf-8")
+            (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
+            )
+            gbase = git_tmp / "todo" / SURFACE_BASELINE_NAME
+            gbase.write_text("D00 T01 §1\n", encoding="utf-8")
+            def _run_git(*gargs):
+                subprocess.run(["git", "-C", str(git_tmp), *gargs], check=True, capture_output=True, text=True)
+            _run_git("init", "-q")
+            _run_git("config", "user.email", "test@example.com")
+            _run_git("config", "user.name", "Test")
+            _run_git("add", "todo")
+            _run_git("commit", "-q", "-m", "initial historical baseline")
+            prev_td, prev_allowed = TODO_DIR, globals()["SURFACE_BASELINE_ALLOWED"]
+            try:
+                TODO_DIR = git_tmp / "todo"
+                globals()["SURFACE_BASELINE_ALLOWED"] = frozenset({"D00 T01 §1"})
+                check("real git repo with valid historical baseline (no HEAD~1) passes", problems(load_todos()), [])
+                # Shrink: add Surface to §1 and empty baseline, commit.
+                (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(FIXTURE_A, encoding="utf-8")
+                gbase.write_text("", encoding="utf-8")
+                _run_git("add", "todo")
+                _run_git("commit", "-q", "-m", "shrink baseline")
+                check("real git repo after shrinking baseline passes", problems(load_todos()), [])
+                # Uncommitted re-add of removed historical ref fails against HEAD.
+                (git_tmp / "todo" / "00-core" / "TODO-01-alpha.md").write_text(
+                    FIXTURE_A.replace("## 1. First\n\n**Surface:** no\n", "## 1. First\n"), encoding="utf-8"
+                )
+                gbase.write_text("D00 T01 §1\n", encoding="utf-8")
+                check("real git repo refuses uncommitted re-add of removed historical ref",
+                      any("which HEAD does not list" in p for p in problems(load_todos())), True)
+                # Committed re-add (revert) fails against HEAD~1 even on clean checkout.
+                _run_git("add", "todo")
+                _run_git("commit", "-q", "-m", "revert baseline growth")
+                check("real git repo refuses committed re-add of removed historical ref via HEAD~1",
+                      any("which HEAD~1 does not list" in p for p in problems(load_todos())), True)
+            finally:
+                TODO_DIR = prev_td
+                globals()["SURFACE_BASELINE_ALLOWED"] = prev_allowed
             base_file.unlink()
 
             # plan --sync then --check.
