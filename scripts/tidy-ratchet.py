@@ -620,7 +620,7 @@ def input_manifest(root: Path) -> str:
                 continue
             if f.suffix.lower() in INPUT_SUFFIXES or f.name in (".clang-tidy", "CMakeLists.txt", "CMakePresets.json"):
                 entries.append(f)
-    for extra in (root / "CMakeLists.txt", root / ".clang-tidy", root / "CMakePresets.json"):
+    for extra in (root / "CMakeLists.txt", root / ".clang-tidy", root / "CMakePresets.json", root / "sdk" / ".clang-tidy"):
         if extra.is_file():
             entries.append(extra)
     h = hashlib.sha256()
@@ -1591,8 +1591,23 @@ def self_test() -> int:
         assert "build graph" in out and "changed after its configure" in out, out
         assert not (tmp / "build" / "logs" / "build-record.json").exists()
 
+    def input_manifest_covers_sdk_clang_tidy():
+        tmp = Path(tempfile.mkdtemp(prefix="tidy-sdk-cfg-"))
+        scratch_dirs.append(tmp)
+        (tmp / "sdk" / "shared").mkdir(parents=True)
+        (tmp / "sdk" / "shared" / "a.cpp").write_text("int a = 1;\n", encoding="utf-8")
+        (tmp / ".clang-tidy").write_text("Checks: '-*,concurrency-*'\n", encoding="utf-8")
+        before = input_manifest(tmp)
+        (tmp / "sdk" / ".clang-tidy").write_text("Checks: '-*,concurrency-*'\n", encoding="utf-8")
+        with_sdk_cfg = input_manifest(tmp)
+        assert with_sdk_cfg != before, "adding sdk/.clang-tidy did not change input_manifest"
+        (tmp / "sdk" / ".clang-tidy").write_text("Checks: '-*'\n", encoding="utf-8")
+        changed_sdk_cfg = input_manifest(tmp)
+        assert changed_sdk_cfg != with_sdk_cfg, "editing sdk/.clang-tidy did not change input_manifest"
+
     case("single-target build record binds only its own database", build_record_single_target_ignores_other_db)
     case("build record refuses a ninja graph changed after configure", build_record_rejects_ninja_change)
+    case("input manifest covers sdk/.clang-tidy", input_manifest_covers_sdk_clang_tidy)
 
     for d in scratch_dirs:
         shutil.rmtree(d, ignore_errors=True)
