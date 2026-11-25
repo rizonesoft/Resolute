@@ -3,6 +3,7 @@
 #include <uxtheme.h>
 #include <algorithm>
 #include "resource.h"
+#include "launcher_guard.h"
 
 // ResoluteUI shared library
 #include <resolute/dpi.h>
@@ -314,7 +315,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         // Sidebar category selection
         if (id == IDC_SIDEBAR) {
-            int catIdx = HIWORD(wp);
+            int catIdx = resolute_launcher::ResolveSidebarCategory(
+                reinterpret_cast<HWND>(lp), app->sidebar.Handle(),
+                static_cast<int>(HIWORD(wp)), rui::kCategoryCount);
+            if (catIdx < 0) return 0;
             const wchar_t* catName = rui::kCategories[catIdx].label;
 
             // Filter extensions by selected category
@@ -426,7 +430,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         app->toolbar.UpdateDpi(newDpi);
         app->sidebar.UpdateDpi(newDpi);
         app->statusbar.UpdateDpi(newDpi);
-        app->contentView.UpdateDpi(newDpi);
+        if (app->contentView.Handle()) app->contentView.UpdateDpi(newDpi);
         app->listView.UpdateDpi(newDpi);
 
         auto* suggested = reinterpret_cast<RECT*>(lp);
@@ -529,10 +533,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     // Start the animation engine
     rui::AnimationManager::Instance().Start(hwnd);
 
-    // Show empty state after animation engine is running
-    app.contentView.ShowEmpty(L"No items",
-        L"Select a category to browse or add items",
-        rui::kCategories[0].iconName);
+    // Only show empty state when contentView has a live HWND (avoids null-HWND desktop invalidation)
+    if (app.contentView.Handle()) {
+        app.contentView.ShowEmpty(L"No items",
+            L"Select a category to browse or add items",
+            rui::kCategories[0].iconName);
+    }
 
     // Build accelerator table
     ACCEL accels[] = {

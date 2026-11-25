@@ -2,8 +2,10 @@
 // (Conclave-SDK D00 T03 §15, findings #3, #5, #6, #8, #9).
 
 #include "ui_host.h"
+#include "../src/launcher_guard.h"
 
 #include <resolute/animation.h>
+#include <resolute/controls/contentview.h>
 #include <resolute/controls/listview.h>
 #include <resolute/controls/toolbar.h>
 
@@ -33,6 +35,7 @@ TEST_CASE("Toolbar overflow button-up after widen does not write out of bounds",
     const int ox = static_cast<int>((overRc.left + overRc.right) * 0.5f);
     const int oy = static_cast<int>((overRc.top + overRc.bottom) * 0.5f);
     SendMessageW(tb.Handle(), WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ox, oy));
+    REQUIRE(GetCapture() == tb.Handle());
 
     // Widen before button-up so overflow disappears on repaint.
     tb.Resize(0, 0, 1200, tb.ScaledHeight());
@@ -42,6 +45,7 @@ TEST_CASE("Toolbar overflow button-up after widen does not write out of bounds",
 
     rui::AnimationManager::Instance().CancelAll();
     SendMessageW(tb.Handle(), WM_LBUTTONUP, 0, MAKELPARAM(ox, oy));
+    REQUIRE(GetCapture() == nullptr);
     rui::AnimationManager::Instance().Flush();
     REQUIRE(rui::AnimationManager::Instance().Count() == 0);
 }
@@ -63,9 +67,12 @@ TEST_CASE("ListView ClearColumns during resize drag does not write out of bounds
     const int edgeX = rui::Dpi::Scale(120, dpi);
     const int headerY = rui::Dpi::Scale(10, dpi);
     SendMessageW(lv.Handle(), WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(edgeX, headerY));
+    REQUIRE(GetCapture() == lv.Handle());
     lv.ClearColumns();
+    REQUIRE(GetCapture() == nullptr);
     SendMessageW(lv.Handle(), WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(edgeX + 60, headerY));
     SendMessageW(lv.Handle(), WM_LBUTTONUP, 0, MAKELPARAM(edgeX + 60, headerY));
+    REQUIRE(GetCapture() == nullptr);
     REQUIRE(lv.ColumnCount() == 0);
 }
 
@@ -130,5 +137,33 @@ TEST_CASE("AnimationManager recovers from a throwing callback on Flush", "[sdk-s
 
     mgr.Flush();
     REQUIRE(ranAfter);
+    REQUIRE(mgr.Count() == 0);
+}
+
+TEST_CASE("Launcher ResolveSidebarCategory rejects wrong sender and out-of-range indices",
+          "[sdk-safety-audit][launcher]") {
+    const HWND expected = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x1234));
+    const HWND other    = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x5678));
+
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 0, 5) == 0);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 4, 5) == 4);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, -1, 5) == -1);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 5, 5) == -1);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, expected, 999, 5) == -1);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(other, expected, 0, 5) == -1);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(nullptr, expected, 0, 5) == -1);
+    REQUIRE(resolute_launcher::ResolveSidebarCategory(expected, nullptr, 0, 5) == -1);
+}
+
+TEST_CASE("Uncreated ContentView ShowEmpty schedules no animation and does not repaint null HWND",
+          "[sdk-safety-audit][ui]") {
+    auto& mgr = rui::AnimationManager::Instance();
+    mgr.CancelAll();
+
+    rui::ContentView cv;
+    REQUIRE(cv.Handle() == nullptr);
+    cv.ShowEmpty(L"Empty", L"None", "inbox");
+    REQUIRE(mgr.Count() == 0);
+    cv.UpdateDpi(144);
     REQUIRE(mgr.Count() == 0);
 }
