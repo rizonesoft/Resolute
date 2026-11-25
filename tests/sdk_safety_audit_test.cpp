@@ -197,3 +197,30 @@ TEST_CASE("AnimationManager Start retries cleanly after failed SetTimer on inval
     REQUIRE(settled);
     REQUIRE(completed);
 }
+
+TEST_CASE("AnimationManager Stop clears queued animations even after failed SetTimer",
+          "[sdk-safety-audit][anim]") {
+    uitest::HiddenHost host(L"ResoluteSdkAuditStopAfterFailHost", DefWindowProcW, /*animate=*/false, 100, 100);
+    REQUIRE(host.ready);
+
+    auto& mgr = rui::AnimationManager::Instance();
+    mgr.Stop();
+
+    // Failed Start leaves m_running == false, yet Add still queues callbacks.
+    mgr.Start(reinterpret_cast<HWND>(static_cast<uintptr_t>(0x1)));
+    bool staleRan = false;
+    mgr.Animate(
+        0.0f, 1.0f, 30.0f, rui::ease::Linear,
+        [&staleRan](float, const rui::Animation&) { staleRan = true; },
+        [&staleRan]() { staleRan = true; });
+    REQUIRE(mgr.Count() == 1);
+
+    // Stop must clear queued callbacks even when timer registration failed.
+    mgr.Stop();
+    REQUIRE(mgr.Count() == 0);
+
+    mgr.Start(host.hwnd);
+    mgr.Flush();
+    mgr.Stop();
+    REQUIRE_FALSE(staleRan);
+}
