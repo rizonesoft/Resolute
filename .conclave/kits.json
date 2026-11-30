@@ -88,14 +88,6 @@
       "kit": "reviewer",
       "sha256": "734f1105a0c59ab750d4eb046ea1418ac1cf7fab56be7f6ecc9ed19c4299b13d"
     },
-    "scripts/tests/test_review_prompt.py": {
-      "kit": "reviewer",
-      "sha256": "f7bf74ea859fa3f355e38b3e2d78e9b76791da904558b3019400f1db139cd4bc"
-    },
-    "scripts/tests/test_three_pass.py": {
-      "kit": "reviewer",
-      "sha256": "cdd56736ca78121f1ac81c13f30b9d4f4617cab0e31ab6b5fa396c9f70f162cb"
-    },
     "todo/findings.md": {
       "kit": "todo",
       "sha256": "f3fd37aaf269561a9e9d42b6ab3657c3ced4420257aa5c6d0060c176e454c5a1"

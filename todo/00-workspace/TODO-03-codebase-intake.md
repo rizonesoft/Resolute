@@ -17,7 +17,7 @@ track: W1
 >
 > <!-- claim: exists sdk/shared/resolute-ui/include/resolute/theme.h -->
 > <!-- claim: exists scripts/bootstrap.ps1 -->
-> <!-- claim: lines src/main.cpp = 572 -->
+> <!-- claim: lines src/main.cpp = 583 -->
 > <!-- claim: count "llvm-mingw" sdk/toolchain.json = 4 -->
 >
 > **Corrected 2026-09-16** during `§1` validation, three claims in the paragraph above were wrong:

@@ -258,10 +258,10 @@ This is the section that makes the destructive half of the suite testable. The A
   > **Two more, both the same shape as defects this file has found in its own tooling.** The startup sweep discarded its `error_code`, so a read-only leftover meant the sweep **reported success while leaving residue** and the next test ran against contaminated state. Both sweeps now check the status *and* verify the outcome, and fail the run naming the path. And `GetString` used a fixed 1,024-character buffer, so `SetString` accepted a valid string that `GetString` could not read back, which makes a seeded state unverifiable and quietly disables the one rule `tests/README.md` insists on. It now asks the registry for the size first, proven with a 4,096-character round trip.
 - [x] Commit: `"workspace: disposable registry and filesystem fixtures"`
 
-<!-- claim: exists tests/fixtures/fixtures.h -->
-<!-- claim: exists tests/fixtures/suite_teardown.cpp -->
-<!-- claim: count "ResoluteTestFixtures" tests/fixtures/fixtures.h = 3 -->
-<!-- claim: count "Rizonesoft" tests/fixtures/fixtures.h = 1 -->
+<!-- claim: exists sdk/tests/fixtures/fixtures.h -->
+<!-- claim: exists sdk/tests/fixtures/suite_teardown.cpp -->
+<!-- claim: count "ResoluteTestFixtures" sdk/tests/fixtures/fixtures.h = 3 -->
+<!-- claim: count "Rizonesoft" sdk/tests/fixtures/fixtures.h = 1 -->
 
 > **Verified:** 2026-09-17 | §2 | the destructive half of the suite has somewhere safe to point: **19 tests, all passing, in a session where `IsInRole(Administrator)` is False** · every assertion **reads the effect back** from the registry or the filesystem rather than trusting a helper, which is the rule `§1` wrote and could not exercise because its first tests were pure · the owner is read back as a SID and the DACL entry count after a grant, the exact values `D04 T01 §1` compares · **the registry root was moved off the product key**: the section named `HKCU\\Software\\Rizonesoft\\Fixtures` and that parent holds this user's real `ClassicPanel` and `Office`, one arithmetic mistake from a recursive teardown · **cleanup on failure is two failures and RAII solves one**: a throw unwinds, but `std::abort` runs no destructors and a probe left residue in both stores while every in-test assertion passed, so both roots are now swept at run **start** as well as end, driven against the residue an abort actually left · the boundary guard refuses absolute, traversing, drive-qualified and root-relative names and **allows** `a\\b\\..\\c`, which is what makes it a boundary check rather than a spelling check · the fixture store lives under `<build>/fixtures` with the path supplied by CMake, so no absolute path enters a tracked build file · `HKCU\\Software\\Rizonesoft` still holds exactly `ClassicPanel, Office` after every run
 > **Review:** round 2, candidate `2536f52` `339bfd9` -- `adversarial` approve after fixes (3) · `consistency` approve after fix (1) · `integration` approve · `source-defect` approve after fix (1) · `design` approve · `record` approve. Raw findings: docs/reviews/00-workspace/D00-T02-s2.md
@@ -492,7 +492,7 @@ Round 5 of the §5 panel caught one vacuous assertion and the hard cap left it f
 
 -> SOURCE: plan-D00-T02-s5-2026-09-19-PR19 D00-T02-S5-PR19
 
-<!-- claim: count "TEST_CASE" tests/ui_test.cpp = 33 -->
+<!-- claim: count "TEST_CASE" sdk/tests/ui_test.cpp = 33 -->
 <!-- claim: count "IsHighContrast" sdk/shared/resolute-ui/src/*.cpp = 1 -->
 <!-- claim: count "IsHighContrast" sdk/shared/resolute-ui/src/controls/*.cpp = 0 -->
 

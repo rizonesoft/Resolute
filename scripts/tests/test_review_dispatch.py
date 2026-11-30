@@ -305,7 +305,7 @@ class Dispatch(Harness):
         # kit's replan could move the findings file under a pass in flight and its result land in the new chain.
         record = self.repo / "docs/reviews/00-design/D00-T01-s1.md"
         record.parent.mkdir(parents=True, exist_ok=True)
-        name = os.path.normcase(os.path.abspath(record)).encode("utf-8")
+        name = os.path.normcase(os.path.realpath(record)).encode("utf-8")
         lock = Path(self.scratch) / f"review-dispatch-{hashlib.sha256(name).hexdigest()[:16]}.lock"
         lock.write_text(f"{os.getpid()} {time.time() + 1800:.0f} feedfeedfeedfeed", encoding="ascii")
         before = len(self.calls())

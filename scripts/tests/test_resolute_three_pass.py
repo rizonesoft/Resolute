@@ -108,14 +108,14 @@ class ResoluteThreePassTests(unittest.TestCase):
     def test_todo_graph_resolve_preserves_human_output_and_supports_json_for_review_prompt(self):
         human = subprocess.run(
             [sys.executable, "-B", str(SCRIPTS / "todo-graph.py"), "resolve", "D00 T05 §4"],
-            capture_output=True, text=True, cwd=str(ROOT), timeout=30, creationflags=NO_WINDOW,
+            capture_output=True, text=True, encoding="utf-8", cwd=str(ROOT), timeout=30, creationflags=NO_WINDOW,
         )
         self.assertIn("path       todo/", human.stdout)
         self.assertIn("section    §4 --", human.stdout)
 
         js = subprocess.run(
             [sys.executable, "-B", str(SCRIPTS / "todo-graph.py"), "resolve", "--json", "D00 T05 §4"],
-            capture_output=True, text=True, cwd=str(ROOT), timeout=30, creationflags=NO_WINDOW,
+            capture_output=True, text=True, encoding="utf-8", cwd=str(ROOT), timeout=30, creationflags=NO_WINDOW,
         )
         data = json.loads(js.stdout)
         self.assertEqual(data["ref"], "D00 T05 §4")
@@ -138,7 +138,7 @@ class ResoluteThreePassTests(unittest.TestCase):
                 res = subprocess.run(
                     [sys.executable, "-B", str(SCRIPTS / "review-prompt.py"), "--kind", kind,
                      "--candidate", head_sha, "--ref", "D00 T05 §4", *extra, "--out", str(out_file)],
-                    capture_output=True, text=True, cwd=str(ROOT), timeout=30, creationflags=NO_WINDOW,
+                    capture_output=True, text=True, encoding="utf-8", cwd=str(ROOT), timeout=30, creationflags=NO_WINDOW,
                 )
                 self.assertEqual(res.returncode, 0, f"{kind}: {res.stdout}\n{res.stderr}")
                 rendered = out_file.read_text(encoding="utf-8")

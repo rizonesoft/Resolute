@@ -375,7 +375,7 @@ A warning level that varies per target is a warning level nobody trusts. A gate 
 <!-- claim: exists sdk/cmake/ResoluteWarnings.cmake -->
 <!-- claim: exists .clang-tidy -->
 <!-- claim: exists todo/.tidy-baseline -->
-<!-- claim: count "CMAKE_EXPORT_COMPILE_COMMANDS" CMakePresets.json = 2 -->
+<!-- claim: count "CMAKE_EXPORT_COMPILE_COMMANDS" CMakePresets.json = 3 -->
 <!-- claim: count "resolute_set_warnings" sdk/cmake/ResoluteWarnings.cmake = 4 -->
 
 **Test checkpoint:** A deliberate warning in `src/` fails the build; the **identical** warning inside **lunasvg** does not, proven by compiling the same statement on both sides of the policy line. `clang-tidy` reports a count that matches `todo/.tidy-baseline`. The failing and passing outputs are both quoted.
