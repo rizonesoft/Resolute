@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Build any tool in the suite, or all of them.
 
@@ -262,10 +262,17 @@ function Build-Launcher {
     # The root preset already sends the executable to Bin\<Config>, so there is
     # nothing to copy. Verified rather than assumed: a build command that
     # reports success without checking is what D00 T01 §1 and §2 each caught.
-    $exe = Join-Path (Get-OutputDir $Configuration) 'Resolute.exe'
+    $outDir = Get-OutputDir $Configuration
+    $exe = Join-Path $outDir 'Resolute.exe'
     if (-not (Test-Path $exe)) {
         Write-Host "build: Resolute.exe not found at $exe after a successful compile" -ForegroundColor Red
         return $false
+    }
+    # Clean retired test helper moved to Resolute-SDK (D00 T01 s3) so an in-place
+    # checkout upgrade does not leave an undeclared executable in Bin\<Config>.
+    $retiredFlasher = Join-Path $outDir 'resolute_flasher.exe'
+    if (Test-Path -LiteralPath $retiredFlasher) {
+        Remove-Item -LiteralPath $retiredFlasher -Force
     }
     return $true
 }
