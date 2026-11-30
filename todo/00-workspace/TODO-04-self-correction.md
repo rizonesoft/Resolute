@@ -2000,6 +2000,8 @@ No surface of its own: the plan writer in `scripts/todo-graph.py` and its self-t
 
 ## 50. Focus Guard, Hook, and UI Harness Hardening
 
+> **Night-owed:** candidate af463a8ebfe64fcf613d2dd0b6446b4449beef52 | "Launcher capture, light at 100 percent" (headful: outside the quiet-hours window 02:00-06:50 local; RESOLUTE_HEADFUL=visible runs it on demand); "Launcher capture, dark at 100 percent" (headful: outside the quiet-hours window 02:00-06:50 local; RESOLUTE_HEADFUL=visible runs it on demand); "Launcher capture, light at 150 percent" (headful: outside the quiet-hours window 02:00-06:50 local; RESOLUTE_HEADFUL=visible runs it on demand); "Launcher capture, dark at 150 percent" (headful: outside the quiet-hours window 02:00-06:50 local; RESOLUTE_HEADFUL=visible runs it on demand); "Launcher pair at 150 percent compares against the composed baseline" (headful: outside the quiet-hours window 02:00-06:50 local; RESOLUTE_HEADFUL=visible runs it on demand)
+
 **Filed 2026-11-25** from the bounded C++ thread-safety and memory-safety hot-spot audit (`docs/reviews/2026-11-25-cpp-safety-audit.md`, findings #3, #4, #6, #7, #8, #9, #10, #15, #16, #18, #20 in `tests/focus_guard.cpp`, `tests/focus_hook/focus_hook.cpp`, `tests/ui_headful_test.cpp`, and `tests/ui_coverage_test.cpp`). Hardens focus-guard evidence collection, cross-thread/process capture checks, observer shutdown handle lifetime, hook failure-event ownership, Win32 path buffer sizing, scripted popup/overflow-menu teardown, overflow-order assertions, RAII control-window destruction on Catch2 unwind, fixed observer sleep removal, and UTF-8 fixture name comparison.
 
 **Surface:** no
