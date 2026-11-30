@@ -26,10 +26,10 @@
 # Lowered 184 -> 137 on 2026-11-16: RegStudio left for its own repository
 # (docs/plans/2026-11-15-app-split.md), taking its target and its 47 findings
 # with it. The root target did not move: 137 stayed 137.
-# Raised total 137 -> 139 on 2026-11-25: enabled concurrency-* in .clang-tidy (+2 concurrency-mt-unsafe in tests/ui_render_test.cpp:188 and tests/fence.cpp:19)
-# Raised root 137 -> 139 on 2026-11-25: enabled concurrency-* in .clang-tidy (+2 concurrency-mt-unsafe in tests/ui_render_test.cpp:188 and tests/fence.cpp:19)
-count: 139
-target root: 139
+# Raised total 137 -> 138 on 2026-11-25: enabled concurrency-* in .clang-tidy (+2 concurrency-mt-unsafe in tests/ui_render_test.cpp:188 and tests/fence.cpp:19)
+# Raised root 137 -> 138 on 2026-11-25: enabled concurrency-* in .clang-tidy (+2 concurrency-mt-unsafe in tests/ui_render_test.cpp:188 and tests/fence.cpp:19)
+count: 138
+target root: 138
 
 # ── Raised 103 -> 169 on 2026-09-17: a stronger analyser, not worse code
 #

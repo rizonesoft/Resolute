@@ -56,7 +56,6 @@ TOOLS = {
 # Test targets that land in Bin/Release but are not shipped tools.
 TEST_ARTIFACTS = {
     "Bin/Release/resolute_tests.exe",
-    "Bin/Release/resolute_flasher.exe",
     "Bin/Release/resolute_focus_hook.dll",
 }
 

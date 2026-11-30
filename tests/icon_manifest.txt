@@ -1,92 +1,21 @@
-# Icon manifest. D00 T02 §8.
+# Launcher icon manifest. D00 T02 §8, scoped to launcher src/ by Resolute-SDK D00 T01 §3.
 #
-# Every Lucide icon name the code references, with each file that references
-# it (a path relative to the repository root). icon_manifest_test.cpp asserts
-# that each name resolves to SVG and to a bitmap, and that each listed file
-# still quotes the name, so a typo, a removed icon, or a reference that left
-# its file fails the gate by name. Files, not lines: an unrelated edit that
-# moves a line never breaks the audit.
-#
-# Scope, enumerated 2026-09-26 by searching every quoted kebab-case literal:
-#   the shared controls   sdk/shared/resolute-ui/ (headers and sources)
-#   the launcher          src/main.cpp names no icon itself; it reaches icons
-#                         only through the shared controls listed here
-# The case scans those same sources both ways: every single-token narrow
-# literal (letters, digits, `-`, `_`, any case) in sdk/shared/resolute-ui/include,
-# sdk/shared/resolute-ui/src, src, and
-# extensions/*/src must be listed for its file, either as an icon referrer
-# here or as a declared non-icon line starting with `!` below.
-# An unlisted literal fails by name, so a new or misspelled icon reference
-# cannot pass unseen (panel round 1 of the D00 T02 §8 review).
-#
-# A name no referrer uses any more is kept with the referrer `dead`, so it
-# still has to resolve until it is removed from the set.
-#
-# name	referrer [referrer ...]   (fields separated by tabs)
-view-list	sdk/shared/resolute-ui/include/resolute/controls/sidebar.h	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h
-system	sdk/shared/resolute-ui/include/resolute/controls/sidebar.h
-network	sdk/shared/resolute-ui/include/resolute/controls/sidebar.h
-security	sdk/shared/resolute-ui/include/resolute/controls/sidebar.h
-display	sdk/shared/resolute-ui/include/resolute/controls/sidebar.h
-programs	sdk/shared/resolute-ui/include/resolute/controls/sidebar.h
-view-large-icons	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h
-view-small-icons	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h
-view-details	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h
-refresh	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h
-settings	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h
-theme-dark	sdk/shared/resolute-ui/include/resolute/controls/toolbar.h	sdk/shared/resolute-ui/src/controls/toolbar.cpp
-theme-light	sdk/shared/resolute-ui/src/controls/toolbar.cpp
-theme-system	sdk/shared/resolute-ui/src/controls/toolbar.cpp
-chevron-down	sdk/shared/resolute-ui/src/controls/toolbar.cpp
-ellipsis	sdk/shared/resolute-ui/src/controls/toolbar.cpp
-folder-open	sdk/shared/resolute-ui/include/resolute/controls/contentview.h
-inbox	sdk/shared/resolute-ui/src/controls/contentview.cpp
-alert-triangle	sdk/shared/resolute-ui/src/controls/contentview.cpp	sdk/shared/resolute-ui/src/controls/statusbar.cpp
-check-circle	sdk/shared/resolute-ui/src/controls/contentview.cpp
-chevron-up	sdk/shared/resolute-ui/src/controls/listview.cpp
-chevron-left	sdk/shared/resolute-ui/src/controls/sidebar.cpp
-chevron-right	sdk/shared/resolute-ui/src/controls/sidebar.cpp
-circle	sdk/shared/resolute-ui/src/controls/statusbar.cpp
-loader-2	sdk/shared/resolute-ui/src/controls/statusbar.cpp
-check	sdk/shared/resolute-ui/src/controls/statusbar.cpp
-square-dashed	sdk/shared/resolute-ui/include/resolute/icons.h
+# SDK shared control icon references live in sdk/tests/icon_manifest.txt and are
+# audited in Resolute-SDK. This manifest audits Resolute's own src/ both ways:
+# every positive icon row resolves to SVG + bitmap in LucideIcons and is quoted
+# by its referrer, and every narrow single-token literal in src/ is listed here
+# either as an icon referrer or as a declared `!` non-icon literal.
 #
 # Declared non-icon literals: !literal<TAB>file [file ...]
 # category: a JSON key the launcher reads
 !category	src/main.cpp
 # description: a JSON key
 !description	src/main.cpp
-# from: a word in a comment
-!from	sdk/shared/resolute-ui/src/theme.cpp
-# height: an SVG attribute
-!height	sdk/shared/resolute-ui/src/render.cpp
 # key: a JSON key
 !key	src/main.cpp
 # name: a JSON key
 !name	src/main.cpp
-# otf: a font file extension
-!otf	sdk/shared/resolute-ui/src/typography.cpp
-# settings: a doc comment's example
-!settings	sdk/shared/resolute-ui/include/resolute/render.h
-# ttf: a font file extension
-!ttf	sdk/shared/resolute-ui/src/typography.cpp
 # value: a JSON key
 !value	src/main.cpp
 # version: a JSON key
 !version	src/main.cpp
-# width: an SVG attribute
-!width	sdk/shared/resolute-ui/src/render.cpp
-# LucideCreateHBitmap: an entry point GetProcAddress resolves
-!LucideCreateHBitmap	sdk/shared/resolute-ui/src/icons.cpp
-# LucideFree: an entry point GetProcAddress resolves
-!LucideFree	sdk/shared/resolute-ui/src/icons.cpp
-# LucideGetIconCount: an entry point GetProcAddress resolves
-!LucideGetIconCount	sdk/shared/resolute-ui/src/icons.cpp
-# LucideGetIconName: an entry point GetProcAddress resolves
-!LucideGetIconName	sdk/shared/resolute-ui/src/icons.cpp
-# LucideGetSvgData: an entry point GetProcAddress resolves
-!LucideGetSvgData	sdk/shared/resolute-ui/src/icons.cpp
-# LucideRenderIcon: an entry point GetProcAddress resolves
-!LucideRenderIcon	sdk/shared/resolute-ui/src/icons.cpp
-# currentColor: the SVG colour keyword the renderer replaces
-!currentColor	sdk/shared/resolute-ui/src/render.cpp

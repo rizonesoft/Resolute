@@ -6,6 +6,10 @@
     Standalone sanitizer check outside scripts/check-all.ps1's default path
     (Conclave-SDK D00 T03 s14). Uses the `sanitizer` CMake preset (RelWithDebInfo,
     build/sanitizer) so neither Bin/Release nor Bin/Debug is touched.
+    After Resolute-SDK D00 T01 s3 moved the 113 UI library and harness cases to
+    Resolute-SDK, this script covers Resolute's remaining 34 default launcher and
+    deferred cases; Resolute-SDK D00 T01 s11 restores ASan coverage over the moved
+    SDK suite through the SDK's own `asan` preset.
 #>
 
 [CmdletBinding()]

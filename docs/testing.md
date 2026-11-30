@@ -61,17 +61,17 @@ Every tracked file that reaches the network is recorded in `FETCHERS` in `script
 
 ## The focus guard
 
-`tests/main.cpp` runs every Catch2 session inside the focus guard (`tests/focus_guard.cpp`). A dedicated thread holds WinEvent hooks for foreground changes and window shows, so even a transient activation is seen when it happens. At the end of every case the guard takes a census of the windows the suite owns (the test process, plus any process a case starts and adopts, such as the launcher) and checks it against the case's tier.
+`sdk/tests/main.cpp` runs every Catch2 session inside the focus guard (`sdk/tests/focus_guard.cpp`). A dedicated thread holds WinEvent hooks for foreground changes and window shows, so even a transient activation is seen when it happens. At the end of every case the guard takes a census of the windows the suite owns (the test process, plus any process a case starts and adopts, such as the launcher) and checks it against the case's tier.
 
 - A violation prints `FOCUS-VIOLATION <case>: <what>` and the run exits 5, even when every assertion passed.
 - Every case prints one summary line, `CENSUS <case> tier=<tier> shown=<n> foreground=<n> windows=<n> violations=<n>`.
 - Every case writes its census to `build/<preset>/focus-census/<case>.log`: the tier, each event, and each window with its monitor, rectangle, iconic state, and the monitor's measured DPI. This is the foreground log a stamp quotes.
 
-Default-tier windows come from `tests/ui_host.h`: hidden, and disabled so that nothing inside can activate them. The guard's first run caught why that matters: a list view's `SetFocus` on a click activated the hidden host, which took the foreground, and the operator's keystrokes would have gone to an invisible window.
+Default-tier windows come from `sdk/tests/ui_host.h`: hidden, and disabled so that nothing inside can activate them. The guard's first run caught why that matters: a list view's `SetFocus` on a click activated the hidden host, which took the foreground, and the operator's keystrokes would have gone to an invisible window.
 
 ## The fence
 
-A headful case carries `[headful]` and a `[place:...]` tag, and opens with `RESOLUTE_HEADFUL_GATE()` (`tests/fence.h`). The gate decides once per case:
+A headful case carries `[headful]` and a `[place:...]` tag, and opens with `RESOLUTE_HEADFUL_GATE()` (`sdk/tests/fence.h`). The gate decides once per case:
 
 | Input | Decision |
 | --- | --- |

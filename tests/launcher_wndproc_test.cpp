@@ -13,7 +13,7 @@ TEST_CASE("Launcher WndProc ignores out-of-range and wrong-sender IDC_SIDEBAR WM
           "[sdk-safety-audit][launcher]") {
     REQUIRE(uitest::EnsureUi());
 
-    const HINSTANCE hInst = GetModuleHandleW(nullptr);
+    HINSTANCE hInst = GetModuleHandleW(nullptr);
     constexpr auto kTestClass = L"ResoluteMainWndProcAuditTest";
 
     WNDCLASSEXW wc{};
@@ -95,4 +95,22 @@ TEST_CASE("Launcher WndProc ignores out-of-range and wrong-sender IDC_SIDEBAR WM
     scoped.hwnd = nullptr;
     REQUIRE(g_app == nullptr);
     REQUIRE(g_mainHwnd == nullptr);
+}
+
+TEST_CASE("Launcher ResolveSidebarCommandLabel rejects wrong sender and out-of-range indices",
+          "[sdk-safety-audit][launcher]") {
+    HWND expected = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x1234));
+    HWND other    = reinterpret_cast<HWND>(static_cast<uintptr_t>(0x5678));
+
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, expected, MAKEWPARAM(100, 0)) ==
+            rui::kCategories[0].label);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(
+                expected, expected, MAKEWPARAM(100, rui::kCategoryCount - 1)) ==
+            rui::kCategories[rui::kCategoryCount - 1].label);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, expected, MAKEWPARAM(100, rui::kCategoryCount)) ==
+            nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, expected, MAKEWPARAM(100, 999)) == nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(other, expected, MAKEWPARAM(100, 0)) == nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(nullptr, expected, MAKEWPARAM(100, 0)) == nullptr);
+    REQUIRE(resolute_launcher::ResolveSidebarCommandLabel(expected, nullptr, MAKEWPARAM(100, 0)) == nullptr);
 }

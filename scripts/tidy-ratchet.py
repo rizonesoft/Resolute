@@ -611,7 +611,7 @@ def input_manifest(root: Path) -> str:
     import hashlib
 
     entries = []
-    for base_name in ("src", "sdk/shared", "sdk/cmake", "extensions", "cmake", "tests", "resources"):
+    for base_name in ("src", "sdk/shared", "sdk/cmake", "sdk/tests", "extensions", "cmake", "tests", "resources"):
         base = root / base_name
         if not base.is_dir():
             continue
@@ -1608,6 +1608,23 @@ def self_test() -> int:
     case("single-target build record binds only its own database", build_record_single_target_ignores_other_db)
     case("build record refuses a ninja graph changed after configure", build_record_rejects_ninja_change)
     case("input manifest covers sdk/.clang-tidy", input_manifest_covers_sdk_clang_tidy)
+
+    def input_manifest_covers_sdk_tests():
+        tmp = Path(tempfile.mkdtemp(prefix="ratchet-selftest-"))
+        try:
+            (tmp / "src").mkdir()
+            (tmp / "src" / "a.cpp").write_text("int main(){return 0;}\n")
+            before = input_manifest(tmp)
+            (tmp / "sdk" / "tests").mkdir(parents=True)
+            (tmp / "sdk" / "tests" / "focus_guard.cpp").write_text("// harness v1\n")
+            with_harness = input_manifest(tmp)
+            assert with_harness != before, "adding sdk/tests/focus_guard.cpp did not change input_manifest"
+            (tmp / "sdk" / "tests" / "focus_guard.cpp").write_text("// harness v2\n")
+            changed_harness = input_manifest(tmp)
+            assert changed_harness != with_harness, "editing sdk/tests/focus_guard.cpp did not change input_manifest"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    case("input manifest covers sdk/tests harness", input_manifest_covers_sdk_tests)
 
     for d in scratch_dirs:
         shutil.rmtree(d, ignore_errors=True)

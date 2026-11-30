@@ -92,7 +92,7 @@ jobs:
         run: |
           # In the runner's working copy only, never committed: one Catch2
           # case that cannot pass, so the tests gate must turn this run red.
-          Add-Content -Path tests/fixtures_test.cpp -Value "`nTEST_CASE(`"CI red proof: this case fails on purpose`", `"[ci-red-proof]`") { REQUIRE(1 == 2); }"
+          Add-Content -Path tests/launcher_wndproc_test.cpp -Value "`nTEST_CASE(`"CI red proof: this case fails on purpose`", `"[ci-red-proof]`") { REQUIRE(1 == 2); }"
 
       - name: Run every gate
         shell: pwsh
