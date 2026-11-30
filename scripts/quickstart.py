@@ -242,6 +242,8 @@ FETCHERS = {
     "scripts/sdk.ps1": "first run: clones Resolute-SDK at the commit sdk.json pins; the SDK then downloads the toolchain its toolchain.json pins by SHA-256",
     "tests/CMakeLists.txt": "first run: Catch2, pinned by commit",
     "scripts/ci-status.py": "not the first run: reads this repository's CI results",
+    "scripts/ci_status.py": "not the first run: reads this repository's CI results (Conclave kit)",
+    "scripts/merge_prs.py": "not the first run: merges Dependabot and release PRs (Conclave kit)",
     "tools/refdata/server.ps1": "not the first run: reference-data authoring machines only",
     "tools/app-split/new-app.ps1": "not the first run: creates a split tool's GitHub repository (docs/plans/2026-11-15-app-split.md)",
     "tools/app-split/finish-app.py": "not the first run: fetches nothing itself; the README it writes for a split tool names git clone",
