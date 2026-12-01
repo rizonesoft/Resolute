@@ -16,8 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-DRIVER = SCRIPTS / "smoke-run.py"
+ROOT = Path(__file__).resolve().parents[2]
+DRIVER = ROOT / "sdk" / "scripts" / "smoke-run.py"
 
 
 def load_driver():
@@ -31,12 +31,34 @@ def load_driver():
 class RefusedToolIsNeverLaunched(unittest.TestCase):
     def run_task(self, recorded_hash_of):
         """main() as the elevated task runs it, with drive_tool counting launches. Returns (exit code, report, launches)."""
+        import json as _json
+
         smoke = load_driver()
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             exe = base / "Bin" / "Tool.exe"
             exe.parent.mkdir()
             exe.write_bytes(b"MZ the bytes that were built")
+            (base / "conformance.json").write_text(_json.dumps({
+                "schema_version": 1,
+                "tools": {
+                    "Resolute": {
+                        "target": "Resolute",
+                        "source_dir": "src",
+                        "exe": "Bin/Tool.exe",
+                        "debug_exe": "Bin/Tool.exe",
+                        "dist_dir": "Bin",
+                        "kind": "universal",
+                        "budget": 6291456,
+                        "tidy_target": "root",
+                        "shipped": ["Bin/Tool.exe"],
+                        "surfaces": {
+                            "about": {"present": False},
+                            "preferences": {"present": False},
+                        },
+                    }
+                },
+            }), encoding="utf-8")
             manifest = base / "manifest.txt"
             manifest.write_text(f"{recorded_hash_of(smoke, exe)}  Resolute\n", encoding="utf-8")
             launches = []
@@ -47,6 +69,7 @@ class RefusedToolIsNeverLaunched(unittest.TestCase):
                     run.record(step, "pass", "stub")
                 return False
 
+            smoke._set_root(base)
             patches = {
                 "SMOKE_DIR": base / "smoke", "PREV_DIR": base / "smoke" / "prev", "STAGE_DIR": base / "stage",
                 "admission": lambda visible, now, elevated: (True, "visible (test)", False),
@@ -58,7 +81,7 @@ class RefusedToolIsNeverLaunched(unittest.TestCase):
             with mock.patch.multiple(smoke, **patches), mock.patch.dict(os.environ, env), \
                     contextlib.redirect_stdout(io.StringIO()):
                 code = smoke.main(["--visible"])
-            report = (base / "smoke" / "smoke-report.md").read_text(encoding="utf-8")
+            report = (base / "build" / "smoke" / "smoke-report.md").read_text(encoding="utf-8")
             staged = [str(path) for path in launches if str(path).startswith(str(base / "stage"))]
             return code, report, launches, staged
 

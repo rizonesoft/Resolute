@@ -234,11 +234,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $root 'sdk\reskit\llvm-mingw\bin\cla
 # Elevated tests (RegStudio's manifest is requireAdministrator) run through the one consented task of D07 T01 S7,
 # \Resolute\ElevatedSmoke, because nobody is there to answer a UAC prompt during the run. The task holds this clone's
 # path, and only an operator at the keyboard can consent to registering it, so this is the moment to ask.
-$smokeScript = Join-Path $root 'tools\elevated-smoke.ps1'
+$smokeScript = Join-Path $root 'sdk\tools\elevated-smoke.ps1'
 if (Test-Path -LiteralPath $smokeScript) {
     # The script's own answer to "would -Run be refused": the task's definition for this clone AND the pinned
     # driver hashes, so a driver that changed since the last consent is caught here and not three hours in.
-    $smokeSaid = (& pwsh -NoProfile -File $smokeScript -Check | Out-String).Trim()
+    $smokeSaid = (& pwsh -NoProfile -File $smokeScript -ConsumerRoot $root -Check | Out-String).Trim()
     if ($LASTEXITCODE -eq 0) {
         Write-Host 'Elevated tests: ready (the ElevatedSmoke task matches this clone and its pinned drivers; no UAC prompt during the run).'
     } else {
@@ -246,7 +246,7 @@ if (Test-Path -LiteralPath $smokeScript) {
         if (-not $PrintOnly) {
             $answer = Read-Host 'Press Enter to register it now (one UAC prompt), or type s to skip'
             if ($answer.Trim() -ne 's') {
-                & pwsh -NoProfile -File $smokeScript -Register -Replace
+                & pwsh -NoProfile -File $smokeScript -ConsumerRoot $root -Register -Replace
                 if ($LASTEXITCODE -eq 0) { Write-Host 'Elevated tests: registered for this clone.' }
                 else { Write-Warning 'Elevated tests: the registration did not complete (declined or refused); the run starts without it.' }
             }

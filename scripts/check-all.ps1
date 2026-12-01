@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Run every gate this repository owes, in one command.
 
@@ -197,11 +197,11 @@ Invoke-Gate -Name 'ratchet self-test' -LogName 'gate-ratchet-selftest' -Command 
 
 if (-not $SkipBuild) {
     Invoke-Gate -Name 'conformance check' -LogName 'gate-conformance' -DetailPattern '^conformance: \d+ clause|^conformance detail: .*\(advisory FAIL' -Command {
-        & $Python (Join-Path $RepoRoot 'scripts\conformance-check.py') --tidy-log (Join-Path $LogDir 'gate-tidy.log') --tidy-result (Join-Path $LogDir 'gate-tidy-result.json')
+        & $Python (Join-Path $RepoRoot 'sdk\scripts\conformance-check.py') --root $RepoRoot --todo-root $RepoRoot --tidy-log (Join-Path $LogDir 'gate-tidy.log') --tidy-result (Join-Path $LogDir 'gate-tidy-result.json')
     }
 }
 Invoke-Gate -Name 'conformance self-test' -LogName 'gate-conformance-selftest' -Command {
-    & $Python (Join-Path $RepoRoot 'scripts\conformance-check.py') --self-test
+    & $Python (Join-Path $RepoRoot 'sdk\scripts\conformance-check.py') --self-test
 }
 
 # ── tests ────────────────────────────────────────────────────
@@ -282,10 +282,10 @@ Invoke-Gate -Name 'agent tiers self-test' -LogName 'gate-agent-tiers-selftest' -
 # it, and the two are separate because a broken profile makes every tool result
 # meaningless and has to be visible on its own. D07 T01 §1.
 Invoke-Gate -Name 'conformance profile' -LogName 'gate-profile' -Command {
-    & $Python (Join-Path $RepoRoot 'scripts\profile-check.py')
+    & $Python (Join-Path $RepoRoot 'sdk\scripts\profile-check.py') --todo-root $RepoRoot
 }
 Invoke-Gate -Name 'profile self-test' -LogName 'gate-profile-selftest' -Command {
-    & $Python (Join-Path $RepoRoot 'scripts\profile-check.py') --self-test
+    & $Python (Join-Path $RepoRoot 'sdk\scripts\profile-check.py') --self-test
 }
 
 # The repository's face (D00 T05 §2): the README's generated tool gallery and

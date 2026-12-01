@@ -47,8 +47,8 @@ jobs:
           python scripts/todo-claims.py --self-test
           python scripts/fence-debt.py --self-test
           python scripts/todo-night-debt.py --self-test
-          python scripts/profile-check.py
-          python scripts/profile-check.py --self-test
+          python sdk/scripts/profile-check.py --todo-root .
+          python sdk/scripts/profile-check.py --self-test
           python scripts/verify-agent-tiers.py
           python scripts/verify-agent-tiers.py --self-test
           python scripts/ci-status.py --self-test

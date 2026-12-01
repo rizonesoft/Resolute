@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     The nightly regression run and night-debt collector. D00 T02 §11.
 
@@ -243,7 +243,7 @@ try {
             # The launcher is the only tool this repository builds since 2026-11-16, and the
             # Debug tree above already holds it: there is no standalone tool left to build first.
             $env:RESOLUTE_IDLE_COLLECT = '1'
-            $smokeArgs = @((Join-Path $wt 'scripts\smoke-run.py'), '--flavor', 'Debug')
+            $smokeArgs = @((Join-Path $wt 'sdk\scripts\smoke-run.py'), '--root', $wt, '--flavor', 'Debug')
             if ($env:RESOLUTE_SMOKE_DRILL -eq '1') { $smokeArgs += '--drill' }
             # Bounded: a hung smoke run must not hold the nightly run open.
             $smokeProc = Start-Process -FilePath $Python -ArgumentList $smokeArgs -WorkingDirectory $wt `
