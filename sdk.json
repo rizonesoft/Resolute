@@ -1,5 +1,5 @@
 {
   "about": "The Resolute-SDK commit this repository builds against. scripts/sdk.ps1 puts it at sdk/. Bump the commit to take a newer SDK.",
   "repository": "https://github.com/rizonesoft/Resolute-SDK.git",
-  "commit": "a7801b717067ed3f30e90d979b0ebe68ddd1c5ab"
+  "commit": "281f4c45c652736ddd4111518296eecfa0ef330e"
 }
