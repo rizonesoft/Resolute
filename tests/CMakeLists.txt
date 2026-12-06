@@ -31,7 +31,6 @@ add_executable(resolute_tests
 )
 
 target_compile_definitions(resolute_tests PRIVATE
-    RESOLUTE_CONTRACT_PATH="${CMAKE_SOURCE_DIR}/docs/captures/house-style/contract.md"
     RESOLUTE_ICON_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/icon_manifest.txt"
     RESOLUTE_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
     RESOLUTE_CENSUS_DIR="${CMAKE_BINARY_DIR}/focus-census"

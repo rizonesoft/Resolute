@@ -366,11 +366,11 @@ Every UI section in this plan carries a `Fidelity:` line naming an artifact it m
   > That is the DPI deviation this section names, visible in the metadata rather than asserted in prose.
 - [x] Commit: `"workspace: house-style contract, checked against source"`
 
-<!-- claim: exists docs/captures/house-style/contract.md -->
+<!-- claim: exists sdk/docs/captures/house-style/contract.md -->
 <!-- claim: exists docs/captures/house-style/README.md -->
 <!-- claim: exists docs/captures/runs/README.md -->
-<!-- claim: exists tests/house_style_test.cpp -->
-<!-- claim: count "BASE_WIDTH" docs/captures/house-style/contract.md = 1 -->
+<!-- claim: exists sdk/tests/house_style_test.cpp -->
+<!-- claim: count "BASE_WIDTH" sdk/docs/captures/house-style/contract.md = 1 -->
 
 > **Verified:** 2026-09-17 | §3 | **the section was rewritten before it was built**, on operator instruction, after the operator asked what a screenshot proved that the source did not · `docs/captures/house-style/contract.md` carries **25 tokens across four controls**, each row naming the class, constant and header it came from · `tests/house_style_test.cpp` parses the contract and asserts every value against the constant it names, so **drift fails the gate**: `Sidebar::BASE_WIDTH` 200 to 220 with the contract untouched produces `200 == 220` naming the symbol and `check-all: tests FAILED`, and reverting returns 22 passing · **the test carries no numbers of its own**, its table maps a row to a constant and the expected value is read from the file at run time, so there is no third copy to drift · two supporting tests matter: one asserts the contract parses to something, because a contract parsing to nothing would let every other assertion pass vacuously, and one checks the reverse so a row naming a renamed constant cannot sit unchecked · colour, the type ramp and rendering fidelity are excluded **in the file, with reasons** · the path did not move, so 29 `Fidelity:` citations across 15 files still resolve, and `DESIGN.md` was updated in the same change so the rule and its reasoning sit together · the `runs/` convention says what makes a capture evidence rather than a screenshot and says prefer text · the two sidecars show the DPI deviation as metadata rather than prose: AutoIt `monitor 144, window 96, aware=False` against the C++ launcher `monitor 144, window 144, aware=True`
 > **Review:** round 2, candidate `0ea2877` `f8cc708` `f577fc9` -- `adversarial` approve after fixes (3) · `consistency` approve after fix (1) · `integration` approve · `source-defect` approve after fix (1) · `design` approve · `record` approve after fixes (2). Raw findings: docs/reviews/00-workspace/D00-T02-s3.md
@@ -492,7 +492,7 @@ Round 5 of the §5 panel caught one vacuous assertion and the hard cap left it f
 
 -> SOURCE: plan-D00-T02-s5-2026-09-19-PR19 D00-T02-S5-PR19
 
-<!-- claim: count "TEST_CASE" sdk/tests/ui_test.cpp = 33 -->
+<!-- claim: count "TEST_CASE" sdk/tests/ui_test.cpp = 36 -->
 <!-- claim: count "IsHighContrast" sdk/shared/resolute-ui/src/*.cpp = 1 -->
 <!-- claim: count "IsHighContrast" sdk/shared/resolute-ui/src/controls/*.cpp = 0 -->
 

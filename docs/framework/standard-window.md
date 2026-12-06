@@ -4,7 +4,7 @@ Every Resolute tool opens the same window. This page specifies it region by regi
 
 A user who learns one tool has learned all of them, so the framework owns the whole window except one region, the content region, which belongs to the tool. A tool never adds a menu item, never draws a dialog or a message box, and never writes the status bar's framework regions. The framework gives it no call that would: the window, the menus and the message layer are built from the tool descriptor (`D01 T01 §1`) and the packs, and the only handle a tool receives is its content region's.
 
-Sizes are base values at 96 DPI, scaled through `Dpi::Scale` at draw time, as everywhere in `docs/captures/house-style/contract.md`. Spacing names the `DESIGN.md` §5 tokens; text sizes name the §4 ramp.
+Sizes are base values at 96 DPI, scaled through `Dpi::Scale` at draw time, as everywhere in `sdk/docs/captures/house-style/contract.md`. Spacing names the `DESIGN.md` §5 tokens; text sizes name the §4 ramp.
 
 A specification cannot prove behaviour, so it ends in an action and state matrix ([below](#what-must-the-build-prove-row-by-row)): one row per thing a user can act on, with its trigger, states, result, failure and the check `D01 T01 §7` runs to prove it. The menus are drawn with the menu bar and popup menu `D01 T02 §8` adds to the UI library.
 

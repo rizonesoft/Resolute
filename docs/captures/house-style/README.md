@@ -6,10 +6,10 @@ What a `Fidelity:` citation points at. 29 sections across the plan name this dir
 
 | File | What it is authoritative for |
 | --- | --- |
-| [`contract.md`](./contract.md) | The geometry and typography every shared control draws with, at 96 DPI, derived from the constants in `shared/resolute-ui/include/resolute/`. |
+| [`sdk/docs/captures/house-style/contract.md`](../../../sdk/docs/captures/house-style/contract.md) | The geometry and typography every shared control draws with, at 96 DPI, derived from the constants in `sdk/shared/resolute-ui/include/resolute/` (moved to `Resolute-SDK` by `D01 T01 §4`). |
 | `tool-window.png` and its `.txt` | The shipped AutoIt tool window, as a record of **what is being replaced**. Not a target. See below. |
 
-`tests/house_style_test.cpp` parses `contract.md` and asserts every value against the constant it names. Changing a constant without changing the contract **fails `scripts/check-all.ps1`**. That is the whole point: drift is a failing gate rather than something somebody notices while comparing two images.
+`sdk/tests/house_style_test.cpp` in `Resolute-SDK` parses `sdk/docs/captures/house-style/contract.md` and asserts every value against the constant it names. Changing a constant without changing the contract **fails `Resolute-SDK`'s `scripts/check-all.ps1`** (run from `sdk/` or the `Resolute-SDK` checkout). That is the whole point: drift is a failing gate rather than something somebody notices while comparing two images.
 
 ## A Fidelity citation means the contract plus DESIGN.md
 
