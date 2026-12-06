@@ -19,7 +19,7 @@ What a `Fidelity:` citation points at. 29 sections across the plan name this dir
 
 Two, and they are deliberate rather than tolerated:
 
-- **DPI awareness.** The AutoIt windows are not DPI-aware, so Windows bitmap-stretches them above 100 percent. Every value in `contract.md` is a base at 96 DPI scaled through `Dpi::Scale` at draw time, and `tests/dpi_test.cpp` pins that scaling.
+- **DPI awareness.** The AutoIt windows are not DPI-aware, so Windows bitmap-stretches them above 100 percent. Every value in `contract.md` is a base at 96 DPI scaled through `Dpi::Scale` at draw time, and `sdk/tests/dpi_test.cpp` pins that scaling.
 - **Dark mode.** The AutoIt suite has none. `Theme::Colors()` returns a palette per theme, and `DESIGN.md` owns which semantic colour a surface may use.
 
 `AGENTS.md` states the rule these come from: the UI is "rebuilt rather than reproduced".
