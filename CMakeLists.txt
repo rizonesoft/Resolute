@@ -31,7 +31,6 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/Bin/Release")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/Bin/Debug")
 
 # Reference data embedded per tool (D00 T06 §2).
-include("${CMAKE_CURRENT_LIST_DIR}/cmake/ResoluteRefdata.cmake")
 
 # ── Subdirectories ───────────────────────────────────────────
 resolute_sdk_add_libraries()

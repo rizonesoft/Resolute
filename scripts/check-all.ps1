@@ -325,13 +325,13 @@ Invoke-Gate -Name 'quickstart self-test' -LogName 'gate-quickstart-selftest' -Co
 # Compression API. Whether the files are what the database holds now is the
 # authoring machine's check: refdata.py export --check.
 Invoke-Gate -Name 'refdata verify' -LogName 'gate-refdata-verify' -Command {
-    & $Python (Join-Path $RepoRoot 'scripts\refdata-verify.py')
+    & $Python (Join-Path $RepoRoot 'sdk\scripts\refdata-verify.py') (Join-Path $RepoRoot 'data\refdata\export') (Join-Path $RepoRoot 'data\refdata\fixtures') --require-nonempty (Join-Path $RepoRoot 'data\refdata\fixtures')
 }
 Invoke-Gate -Name 'refdata verify self-test' -LogName 'gate-refdata-verify-selftest' -Command {
-    & $Python (Join-Path $RepoRoot 'scripts\refdata-verify.py') --self-test
+    & $Python (Join-Path $RepoRoot 'sdk\scripts\refdata-verify.py') --self-test
 }
 Invoke-Gate -Name 'refdata embed self-test' -LogName 'gate-refdata-embed-selftest' -Command {
-    & $Python (Join-Path $RepoRoot 'scripts\refdata-embed.py') --self-test
+    & $Python (Join-Path $RepoRoot 'sdk\scripts\refdata-embed.py') --self-test
 }
 
 # ── toolchain currency, ADVISORY ─────────────────────────────
