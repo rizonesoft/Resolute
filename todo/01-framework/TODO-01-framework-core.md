@@ -76,6 +76,8 @@ track: F1
 
 ## 1. Application Shell and Lifecycle
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 1, commit `3f19613`).
+
 
 **Surface:** no
 
@@ -102,6 +104,8 @@ Everything else in this file hangs off the shell. It decides what a tool is stru
 
 ## 2. Settings: One Writer, One Path
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 2, commit `3f19613`).
+
 
 **Surface:** no
 
@@ -126,6 +130,8 @@ This section exists because the AutoIt suite typed its settings path fourteen ti
 **Test checkpoint:** `ctest` runs eight settings assertions green. An `.ini` written by the shipped AutoIt tool reads back identically. Mode detection is asserted per rule with the startup line quoted; portable in a read-only directory fails naming the directory. A write to a read-only target reports failure with the original intact. A fixture `.lng` migrates with its log line. All quoted.
 
 ## 3. Logging and the Log Surface
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 3, commit `3f19613`).
 
 
 **Surface:** yes
@@ -153,6 +159,8 @@ Six of fourteen AutoIt tools write no log at all, including every browser optimi
 
 ## 4. Localization and the Pack Loader
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 4, commit `3f19613`).
+
 
 **Surface:** no
 
@@ -177,6 +185,8 @@ Six of fourteen AutoIt tools write no log at all, including every browser optimi
 -> XREF: D01 T03 §3 -- the Language page that shows what this loader resolves and reports
 
 ## 5. Update Check and Consolidation Announcement
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 5, commit `3f19613`).
 
 
 **Surface:** yes
@@ -204,6 +214,8 @@ The update mechanism already works and its file format is already deployed to us
 
 ## 6. Elevation and Its Refusal Path
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 6, commit `3f19613`).
+
 
 **Surface:** yes
 
@@ -229,6 +241,8 @@ Every AutoIt tool requests elevation at startup and then assumes it holds for th
 -> XREF: D01 T03 §6 -- the refusal notice this section shows
 
 ## 7. Adopt the UI Library and Its Surfaces
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-02-framework-surfaces.md sections 1, 2, and 3, commit `3f19613`).
 
 
 **Surface:** yes
@@ -277,6 +291,8 @@ This section connects the two, and it is adoption rather than construction. DPI 
 
 ## 8. Extend the UI Library for the Tools
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-02-framework-surfaces.md section 4, commit `3f19613`).
+
 
 **Surface:** yes
 
@@ -302,6 +318,8 @@ This section is where those are added **to the library**, not to a tool. Getting
 
 ## 9. Standalone Proof in an Empty Folder
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 10, commit `3f19613`).
+
 
 **Surface:** no
 
@@ -324,6 +342,8 @@ Every tool is distributed on its own. This section proves the framework did not 
 **Test checkpoint:** A built tool alone in an empty directory starts, localizes, shows About, opens preferences, and checks for updates, all captured. A file-system trace shows no write outside its own folder. The machine has no `Resolute/` directory during the run. The harness assertion fails when a surface reaches outside. All quoted.
 
 ## 10. Crash Handling and Single Instance
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 7, commit `3f19613`).
 
 
 **Surface:** yes
@@ -355,6 +375,8 @@ Two lifecycle guarantees the plan assumed and never assigned. Both matter more h
 -> XREF: D01 T03 §6 -- the crash and single-instance notices this section shows
 
 ## 11. Command Line and Exit Codes
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 8, commit `3f19613`).
 
 
 **Surface:** no
@@ -422,6 +444,8 @@ Every tool in this suite is something an IT administrator would want to run acro
 **Test checkpoint:** Moved with the section. `D06 T01 §18` carries it.
 
 ## 14. Embedded Dataset Loader
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 9, commit `3f19613`).
 
 
 **Surface:** no

@@ -2,7 +2,7 @@
 
 The order to run every section in, from today to a signed release of the C++ suite.
 
-> **Progress:** **97 of 171 sections complete (57%).** Derived from the Implementation Order tables by `python3 scripts/todo-graph.py plan --sync` -- never edited by hand.
+> **Progress:** **97 of 150 sections complete (65%).** Derived from the Implementation Order tables by `python3 scripts/todo-graph.py plan --sync` -- never edited by hand.
 >
 > **Plan/graph parity.** Every numbered TODO section, open or shipped, appears in exactly one phase table row. `plan --check` enforces missing, unknown, duplicate, and status parity. Read live totals from the generated Progress line above and `python scripts/todo-graph.py query stats`; never repeat a fixed denominator in prose.
 
@@ -212,41 +212,42 @@ Nothing in this plan can be proven until this phase is done. It opens by taking 
 
 The framework every tool consumes, the repair contract the destructive half consumes, and the design system that makes `DESIGN.md` true. This is where roughly 21,000 lines of AutoIt duplication stop being reproduced. Nothing after this phase is affordable without it.
 
-|  ✔  | Section       | Deliverable                                   | Items |
-| :-: | ------------- | --------------------------------------------- | :---: |
-| [ ] | `D01 T01 §1`  | Application shell and lifecycle               |   9   |
-| [ ] | `D01 T01 §2`  | Settings: one writer, one path                |  12   |
-| [ ] | `D01 T01 §4`  | Localization and the pack loader              |  11   |
-| [x] | `D01 T03 §1`  | Standard window, menus, message layer         |  23   |
-| [x] | `D01 T03 §2`  | Preferences shell, general, performance       |  27   |
-| [x] | `D01 T03 §3`  | Language page and tool-page contract          |  15   |
-| [ ] | `D01 T01 §7`  | Standard window, About, and preferences       |  20   |
-| [ ] | `D01 T01 §8`  | DPI awareness and system theme                |   7   |
-| [x] | `D01 T03 §4`  | Per-tool log surface                          |  15   |
-| [ ] | `D01 T01 §3`  | Logging and the log surface                   |   9   |
-| [x] | `D01 T03 §5`  | Update dialog and announcement                |  17   |
-| [ ] | `D01 T01 §5`  | Update check and consolidation announcement   |  10   |
-| [ ] | `D01 T01 §9`  | Standalone proof in an empty folder           |   7   |
-| [x] | `D01 T03 §6`  | Refusal, crash, singleton, shutdown           |  14   |
-| [ ] | `D01 T01 §6`  | Elevation and its refusal path                |   9   |
-| [ ] | `D01 T01 §10` | Crash Handling and Single Instance            |  13   |
-| [ ] | `D01 T01 §11` | Command Line and Exit Codes                   |  11   |
-| [ ] | `D02 T01 §1`  | The repair item and the run loop              |   7   |
-| [ ] | `D02 T01 §2`  | Diagnose before repair                        |  10   |
-| [ ] | `D02 T01 §3`  | Per-item result and the surface               |   7   |
-| [ ] | `D02 T01 §4`  | Restore record and undo                       |  10   |
-| [ ] | `D02 T01 §5`  | Transcript the user can carry                 |   6   |
-| [ ] | `D02 T01 §6`  | One log line per action and per refusal       |   8   |
-| [ ] | `D01 T02 §1`  | Tokens made unbypassable                      |   7   |
-| [ ] | `D01 T02 §2`  | Spacing grid, density, and responsive layout  |   7   |
-| [ ] | `D01 T02 §3`  | Content area: virtualization and scrolling    |   6   |
-| [ ] | `D01 T02 §4`  | Window chrome and shell integration           |   7   |
-| [ ] | `D01 T02 §5`  | The accessibility floor                       |  11   |
-| [ ] | `D01 T02 §6`  | Performance floor                             |   8   |
-| [ ] | `D01 T02 §7`  | Text presentation and machine values          |   6   |
-| [ ] | `D01 T02 §8`  | Menu bar and the complete popup menu          |   6   |
-| [ ] | `D01 T02 §9`  | Form controls: button, checkbox, input, combo |   7   |
-| [x] | `D01 T03 §7`  | Splash, donate, string audit                  |   8   |
+|  ✔  | Section      | Deliverable                             | Items |
+| :-: | ------------ | --------------------------------------- | :---: |
+| [x] | `D01 T03 §1` | Standard window, menus, message layer   |  23   |
+| [x] | `D01 T03 §2` | Preferences shell, general, performance |  27   |
+| [x] | `D01 T03 §3` | Language page and tool-page contract    |  15   |
+| [x] | `D01 T03 §4` | Per-tool log surface                    |  15   |
+| [x] | `D01 T03 §5` | Update dialog and announcement          |  17   |
+| [x] | `D01 T03 §6` | Refusal, crash, singleton, shutdown     |  14   |
+| [ ] | `D02 T01 §1` | The repair item and the run loop        |   7   |
+| [ ] | `D02 T01 §2` | Diagnose before repair                  |  10   |
+| [ ] | `D02 T01 §3` | Per-item result and the surface         |   7   |
+| [ ] | `D02 T01 §4` | Restore record and undo                 |  10   |
+| [ ] | `D02 T01 §5` | Transcript the user can carry           |   6   |
+| [ ] | `D02 T01 §6` | One log line per action and per refusal |   8   |
+| [x] | `D01 T03 §7` | Splash, donate, string audit            |   8   |
+
+> **Moved:** `D01 T01 §1` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 1, commit `3f19613`).
+> **Moved:** `D01 T01 §2` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 2, commit `3f19613`).
+> **Moved:** `D01 T01 §4` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 4, commit `3f19613`).
+> **Moved:** `D01 T01 §7` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-02-framework-surfaces.md sections 1, 2, and 3, commit `3f19613`).
+> **Moved:** `D01 T01 §8` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-02-framework-surfaces.md section 4, commit `3f19613`).
+> **Moved:** `D01 T01 §3` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 3, commit `3f19613`).
+> **Moved:** `D01 T01 §5` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 5, commit `3f19613`).
+> **Moved:** `D01 T01 §9` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 10, commit `3f19613`).
+> **Moved:** `D01 T01 §6` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 6, commit `3f19613`).
+> **Moved:** `D01 T01 §10` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 7, commit `3f19613`).
+> **Moved:** `D01 T01 §11` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 8, commit `3f19613`).
+> **Moved:** `D01 T02 §1` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 1, commit `3f19613`).
+> **Moved:** `D01 T02 §2` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 2, commit `3f19613`).
+> **Moved:** `D01 T02 §3` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 3, commit `3f19613`).
+> **Moved:** `D01 T02 §4` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 4, commit `3f19613`).
+> **Moved:** `D01 T02 §5` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 5, commit `3f19613`).
+> **Moved:** `D01 T02 §6` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 6, commit `3f19613`).
+> **Moved:** `D01 T02 §7` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 7, commit `3f19613`).
+> **Moved:** `D01 T02 §8` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 8, commit `3f19613`).
+> **Moved:** `D01 T02 §9` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 9, commit `3f19613`).
 
 
 ### Phase 2 -- The launcher and the ports
@@ -379,7 +380,6 @@ The suite is correct by here. This phase makes it shippable and makes it speak e
 | [ ] | `D06 T01 §2`  | One Command Builds the Release Set             |   6   |
 | [ ] | `D06 T01 §6`  | Version Rule, Changelog, and Release Checklist |   6   |
 | [ ] | `D06 T01 §8`  | Licensing and Attribution                      |  12   |
-| [ ] | `D01 T01 §14` | Embedded Dataset Loader                        |   4   |
 | [ ] | `D06 T01 §11` | Tag-Derived Version Scheme Record              |   5   |
 | [ ] | `D06 T01 §10` | Identity Registry and Version Agreement        |  10   |
 | [ ] | `D06 T01 §17` | About Dialog, From the Registry                |   8   |
@@ -399,6 +399,8 @@ The suite is correct by here. This phase makes it shippable and makes it speak e
 | [ ] | `D08 T01 §3`  | Coverage matrix and pack hygiene               |   8   |
 | [ ] | `D08 T01 §4`  | Rewrite the shipped documentation              |   7   |
 | [ ] | `D08 T01 §5`  | Repository and developer documentation         |   5   |
+
+> **Moved:** `D01 T01 §14` -- 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-01-framework-core.md section 9, commit `3f19613`).
 
 > **Moved:** `D01 T01 §12` -- 2026-09-23 to todo/06-distro-release/TODO-01-build-and-release.md (operator instruction); worked there as `D06 T01 §17` by that file's owner.
 > **Moved:** `D01 T01 §13` -- 2026-09-23 to todo/06-distro-release/TODO-01-build-and-release.md (operator instruction); worked there as `D06 T01 §18` by that file's owner.

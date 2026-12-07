@@ -53,6 +53,8 @@ track: F1
 
 ## 1. Tokens Made Unbypassable
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 1, commit `3f19613`).
+
 
 **Surface:** no
 
@@ -73,6 +75,8 @@ A style rule that relies on everyone remembering it is a style rule that decays.
 **Test checkpoint:** A deliberate colour literal and a deliberate size literal each fail the check by name, both diagnostics quoted. The contrast assertion runs over every token pair in use, in both themes, and a deliberately failing pair is named. Any real failing pair is corrected or carries a dated exception.
 
 ## 2. Spacing Grid, Density, and Responsive Layout
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 2, commit `3f19613`).
 
 
 **Surface:** yes
@@ -98,6 +102,8 @@ Three rules from the contract that are currently unimplemented, and they interac
 
 ## 3. Content Area: Virtualization and Scrolling
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 3, commit `3f19613`).
+
 
 **Surface:** yes
 
@@ -119,6 +125,8 @@ A list that renders a thousand rows it cannot show is a defect the user experien
 **Test checkpoint:** A 10,000-row fixture scrolls smoothly with the render cost quoted. Smooth scrolling and scroll indicators are driven and captured, and scrolling respects reduced motion. Sticky headers stay pinned. Grid reflow captured at three widths.
 
 ## 4. Window Chrome and Shell Integration
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 4, commit `3f19613`).
 
 
 **Surface:** yes
@@ -142,6 +150,8 @@ The difference between an application that looks like it belongs on Windows 11 a
 **Test checkpoint:** The custom caption renders in both appearances, captured. Drag, double-click maximize, snap assist, and the system menu each behave as standard, all driven. Corners, backdrop, and border colour applied and captured on Windows 11. Behaviour on the minimum supported Windows recorded. Taskbar progress driven.
 
 ## 5. The Accessibility Floor
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 5, commit `3f19613`).
 
 
 **Surface:** yes
@@ -194,6 +204,8 @@ Every custom-drawn control in this suite reports nothing to a screen reader toda
 
 ## 6. Performance Floor
 
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 6, commit `3f19613`).
+
 
 **Surface:** no
 
@@ -214,6 +226,8 @@ A system utility that feels slow undermines its own claim to be fixing your mach
 **Test checkpoint:** Baseline startup, frame cost, and working set quoted on a named machine, and re-measured after each change. Allocation count per frame quoted before and after pooling. A single row hover no longer repaints the whole control. A long operation leaves the window responsive, asserted. Before and after captures are identical or the differences are explained.
 
 ## 7. Text Presentation and Machine Values
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 7, commit `3f19613`).
 
 
 **Surface:** yes
@@ -237,6 +251,8 @@ Small rules, and the ones a user notices when they are wrong: a path they cannot
 -> XREF: D01 T03 §3 -- the Language page that offers right-to-left packs
 
 ## 8. Menu Bar and the Complete Popup Menu
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 8, commit `3f19613`).
 
 
 **Surface:** yes
@@ -262,6 +278,8 @@ Small rules, and the ones a user notices when they are wrong: a path they cannot
 -> XREF: D01 T01 §7 -- the window build that consumes it
 
 ## 9. Form Controls: Button, Checkbox, Input, and Combo
+
+> **Moved:** 2026-12-07 to docs/plans/2026-11-15-app-split.md (moved to rizonesoft/Resolute-SDK: 05-framework/TODO-03-design-system.md section 9, commit `3f19613`).
 
 
 **Surface:** yes
