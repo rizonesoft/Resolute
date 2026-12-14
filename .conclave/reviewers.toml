@@ -18,6 +18,11 @@ policy = "three-pass"
 pass_cap = 33
 blocking = ["P1", "P2"]
 
+finding_classes = true
+threat_model = true
+recurrence_cap = 3
+replan_cap = 2
+
 [schedule.plan]
 effort = "medium"
 lenses = ["plan"]

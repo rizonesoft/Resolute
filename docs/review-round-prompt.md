@@ -13,6 +13,7 @@ You are an independent, adversarial code reviewer. Do not modify any file. Revie
 - TODO section, when there is one: `<DNN TNN §N>` (its contract: `python3 scripts/todo-graph.py resolve "<DNN TNN §N>"`).
 - Governing documents: `AGENTS.md` and `<the spec, plan or design file that applies>`.
 - Fidelity: `<the design source the section names>`, or `none (Surface: no)`.
+- Threat model: `<the section's Threat model line>`.
 
 ## Lenses
 

@@ -38,8 +38,22 @@ SPAN = re.compile(r"`[^`\n]+`")
 SECTION_TOKEN = "<DNN TNN §N>"
 TODO_FILE = "<path to the TODO file>"
 FIDELITY_SPAN = "`<the design source the section names>`, or `none (Surface: no)`"
+THREAT_MODEL_SPAN = "`<the section's Threat model line>`"
 CANDIDATE_SPAN = "`<FULL_SHA>` or `<BASE_SHA>..<TIP_SHA>`"
 DEFAULT_FIDELITY = "none (Surface: no)"
+
+
+def _load_beside(name: str):
+    """Load a sibling Python module beside this script, or return None if absent."""
+    path = Path(__file__).resolve().with_name(f"{name}.py")
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(f"_review_prompt_{name}", path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class Refused(Exception):
@@ -77,8 +91,8 @@ def resolve_section(ref: str, option: str) -> tuple[dict, int]:
     if not GRAPH.is_file():
         raise Refused(f"{option} is needed: {GRAPH.name} is not beside this script to look up {ref}")
     try:
-        result = subprocess.run([sys.executable, "-B", str(GRAPH), "resolve", "--json", ref], capture_output=True, text=True,
-                                timeout=60, encoding="utf-8", errors="replace")  # the graph prints UTF-8
+        result = subprocess.run([sys.executable, "-B", str(GRAPH), "resolve", ref], capture_output=True, text=True,
+                                timeout=120, encoding="utf-8", errors="replace")  # the graph prints UTF-8
         data = json.loads(result.stdout)
     except (OSError, subprocess.SubprocessError, ValueError) as error:
         raise Refused(f"{option} is needed: looking up {ref} failed ({error})")
@@ -95,39 +109,35 @@ def resolve_todo(ref: str, resolved: tuple[dict, int] | None = None) -> str:
     return path
 
 
+def _require_layout():
+    layout = _load_beside("review_layout")
+    if layout is None:
+        raise Refused("review_layout.py is not beside this script")
+    return layout
+
+
 def section_field(body: str, name: str) -> str | None:
-    """The one non-empty value of a `**Name:** value` line of a section (matching todo_graph.py: empty or duplicate
-    occurrences return None)."""
-    matches = re.findall(r"^(?:> )?\*\*" + re.escape(name) + r":\*\*(?:[ \t]*(.*))?$", body, re.M)
-    if len(matches) != 1:
-        return None
-    value = matches[0].strip()
-    return value if value else None
+    """The one non-empty value of a `**Name:** value` line of a section (delegates to review_layout.py)."""
+    return _require_layout().section_field(body, name)
+
+
+def section_field_values(body: str, name: str) -> list[str]:
+    """Every raw value of a `**Name:** value` line in a section body (delegates to review_layout.py)."""
+    return _require_layout().section_field_values(body, name)
 
 
 def _extract_section_body(text: str, number: int) -> str | None:
-    """Body of `## <number>. ...` up to the next `##` heading (matching todo_graph.section_text)."""
-    m = re.search(rf"^## {number}\. [^\n]*\n(.*?)(?=^##(?:\s|$)|\Z)", text, re.M | re.S)
-    return m.group(1) if m else None
+    """Body of `## <number>. ...` up to the next `##` heading (delegates to review_layout.py)."""
+    return _require_layout().extract_section_body(text, number)
 
 
 def _find_todo_at_commit(root: Path, candidate: str, ref: str) -> str | None:
     """Locate `ref`'s TODO file inside `candidate` when the file was renamed after `candidate`."""
-    m = re.fullmatch(r"D(\d{2}) T(\d{2}) §([1-9]\d*)", ref)
-    if not m:
-        return None
+    layout = _require_layout()
     try:
-        listed = subprocess.run(
-            ["git", "-C", str(root), "ls-tree", "-r", "--name-only", candidate, "--", "todo/"],
-            capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace",
-        )
-    except (OSError, subprocess.SubprocessError) as error:
-        raise Refused(f"--fidelity is needed: listing todo/ at candidate {candidate} failed ({error})")
-    if listed.returncode != 0:
-        return None
-    pat = re.compile(rf"^todo/{m[1]}-[^/]+/TODO-{m[2]}-[^/]+\.md$")
-    matches = sorted(line.strip() for line in listed.stdout.splitlines() if pat.fullmatch(line.strip()))
-    return matches[0] if len(matches) == 1 else None
+        return layout.find_todo_at_commit(root, candidate, ref)
+    except layout.LayoutError as error:
+        raise Refused(f"--fidelity is needed: {error}") from None
 
 
 _GIT_STORE_ENV_VARS = (
@@ -151,7 +161,7 @@ def _git_across_fs(env: dict[str, str], c_env: dict[str, str]) -> bool:
     try:
         done = subprocess.run(
             ["git", "-c", f"review.cross={val}", "config", "--type=bool", "review.cross"],
-            capture_output=True, text=True, timeout=60, env=bool_env,
+            capture_output=True, text=True, timeout=120, env=bool_env,
         )
     except (OSError, subprocess.SubprocessError):
         return True  # conservative: keep scanning if Git cannot parse the override
@@ -204,7 +214,7 @@ def _section_body_at_commit(root: Path, candidate: str, rel_path: str | None, re
     try:
         probe_repo = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--git-dir"],
-            capture_output=True, text=True, timeout=60, env=c_env,
+            capture_output=True, text=True, timeout=120, env=c_env,
         )
     except (OSError, subprocess.SubprocessError) as error:
         raise Refused(f"--fidelity is needed: checking git repository for candidate {candidate} failed ({error})")
@@ -225,7 +235,7 @@ def _section_body_at_commit(root: Path, candidate: str, rel_path: str | None, re
             try:
                 clean_probe = subprocess.run(
                     ["git", "-C", str(root), "rev-parse", "--git-dir"],
-                    capture_output=True, text=True, timeout=60, env=clean_env,
+                    capture_output=True, text=True, timeout=120, env=clean_env,
                 )
             except (OSError, subprocess.SubprocessError) as error:
                 raise Refused(
@@ -241,55 +251,19 @@ def _section_body_at_commit(root: Path, candidate: str, rel_path: str | None, re
     try:
         probe = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}"],
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, timeout=120,
         )
     except (OSError, subprocess.SubprocessError) as error:
         raise Refused(f"--fidelity is needed: verifying candidate {candidate} in git failed ({error})")
     if probe.returncode != 0:
         raise Refused(f"--fidelity is needed: candidate {candidate} is not an available commit in {root}")
-    candidates_to_try = []
-    for p in (explicit_todo, rel_path):
-        if isinstance(p, str) and p and p not in candidates_to_try:
-            candidates_to_try.append(p)
-    shown = None
-    used_path = None
-    for p in candidates_to_try:
-        try:
-            res = subprocess.run(
-                ["git", "-C", str(root), "show", f"{candidate}:{p}"],
-                capture_output=True, timeout=60,
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            raise Refused(f"--fidelity is needed: reading {p} at {candidate} failed ({error})")
-        if res.returncode == 0:
-            shown = res
-            used_path = p
-            break
-    if shown is None:
-        # Handle a TODO file renamed after `candidate` while keeping its DNN TNN identity.
-        historical = _find_todo_at_commit(root, candidate, ref)
-        if historical:
-            try:
-                res = subprocess.run(
-                    ["git", "-C", str(root), "show", f"{candidate}:{historical}"],
-                    capture_output=True, timeout=60,
-                )
-            except (OSError, subprocess.SubprocessError) as error:
-                raise Refused(f"--fidelity is needed: reading {historical} at {candidate} failed ({error})")
-            if res.returncode == 0:
-                shown = res
-                used_path = historical
-    if shown is None:
-        named = explicit_todo or rel_path or ref
-        raise Refused(f"--fidelity is needed: {named} is not in candidate {candidate}")
-    num_match = re.search(r"§(\d+)$", ref)
-    if not num_match:
-        raise Refused(f"--fidelity is needed: cannot parse section number from {ref!r}")
-    body = _extract_section_body(shown.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n"),
-                                 int(num_match.group(1)))
-    if body is None:
-        raise Refused(f"--fidelity is needed: {ref} is not in {used_path} at candidate {candidate}")
-    return body
+    layout = _load_beside("review_layout")
+    if layout is None:
+        raise Refused("--fidelity is needed: review_layout.py is not beside this script")
+    try:
+        return layout.read_section_at_commit(root, candidate, ref, rel_paths=(explicit_todo, rel_path))
+    except layout.LayoutError as error:
+        raise Refused(f"--fidelity is needed: {error}") from None
 
 
 def resolve_fidelity(ref: str, candidate: str | None = None, resolved: tuple[dict, int] | None = None,
@@ -324,6 +298,131 @@ def resolve_fidelity(ref: str, candidate: str | None = None, resolved: tuple[dic
     return fidelity
 
 
+def _pin_requires_threat_model(root: Path, candidate: str | None) -> bool:
+    """True when the reviewer pin at `candidate` (or in the working tree when outside git) enables
+    `threat_model = true`. Refuses instead of returning False when the authoritative pin cannot be read or fails
+    to load."""
+    pin_mod = _load_beside("review_pin")
+    if pin_mod is None:
+        return False
+    pin_path = root / ".conclave" / "reviewers.toml"
+    data = None
+    in_git = False
+    if candidate:
+        c_env = {**os.environ, "LC_ALL": "C", "LANG": "C", "LANGUAGE": "C"}
+        try:
+            probe = subprocess.run(
+                ["git", "-C", str(root), "rev-parse", "--git-dir"],
+                capture_output=True, text=True, timeout=120, env=c_env,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise Refused(f"cannot check git repository to read .conclave/reviewers.toml at {candidate}: {error}") from None
+        if probe.returncode == 0:
+            in_git = True
+            try:
+                shown = subprocess.run(
+                    ["git", "-C", str(root), "show", f"{candidate}:.conclave/reviewers.toml"],
+                    capture_output=True, timeout=120, env=c_env,
+                )
+            except (OSError, subprocess.SubprocessError) as error:
+                raise Refused(f"cannot read .conclave/reviewers.toml at {candidate}: {error}") from None
+            if shown.returncode == 0:
+                data = shown.stdout
+            else:
+                err = shown.stderr.decode("utf-8", errors="replace").strip()
+                missing = ("does not exist in" in err.lower() or "exists on disk, but not in" in err.lower()
+                           or "path '.conclave/reviewers.toml' does not exist" in err.lower())
+                if not missing:
+                    raise Refused(f"cannot read .conclave/reviewers.toml at {candidate}: {err or f'exit {shown.returncode}'}")
+    if data is None and not in_git:
+        if not pin_path.exists():
+            return False
+        try:
+            data = pin_path.read_bytes()
+        except OSError as error:
+            raise Refused(f"cannot read {pin_path}: {error.strerror or error}") from None
+    if data is None:
+        return False
+    try:
+        pin = pin_mod.load_pin(pin_path, data=data)
+    except Exception as error:
+        raise Refused(f"cannot load reviewer pin .conclave/reviewers.toml: {error}") from None
+    return bool(pin_mod.threat_model(pin.get("schedule", {})))
+
+
+def _accepted_plan_candidate(root: Path, findings_rel: str | None) -> str | None:
+    """If `findings_rel` exists and holds a returned plan review with a candidate SHA, return that accepted SHA.
+    A missing findings file (new chain) returns None; an existing unreadable or malformed findings file refuses
+    instead of silently falling back to the repair candidate."""
+    if not findings_rel:
+        return None
+    path = Path(findings_rel) if Path(findings_rel).is_absolute() else (root / findings_rel)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeError) as error:
+        raise Refused(f"--findings {findings_rel} cannot be read to recover the accepted threat model: "
+                      f"{getattr(error, 'strerror', None) or error}") from None
+    dispatch = _load_beside("review-dispatch")
+    if dispatch is None:
+        return None
+    found = dispatch.read_findings(text)
+    if found is None:
+        raise Refused(f"--findings {findings_rel} is malformed and cannot be read to recover the accepted threat model")
+    plans = [e for e in found.get("plans", []) if dispatch.returned_one_pass(e, "plan") and e.get("candidate")]
+    return plans[0]["candidate"] if plans else None
+
+
+def resolve_threat_model(ref: str, candidate: str | None = None, resolved: tuple[dict, int] | None = None,
+                         explicit_todo: str | None = None, given: str | None = None,
+                         kind: str = "plan", findings: str | None = None) -> tuple[str | None, bool]:
+    """Resolve `(threat_model_text, tm_enabled)` for `--ref`: reads from the returned plan review's candidate on
+    `round` / `completion` / `reconciliation` when a findings file holds one, else from `candidate`. Resolves from
+    Git at `lookup_sha` first so a section removed from the working tree still resolves from the committed revision.
+    Default-pin projects without `threat_model = true` are never refused for missing, blank, duplicate, or template
+    placeholder fields; opted-in projects refuse them; a contradicting `--threat-model` is always refused."""
+    root = Path(__file__).resolve().parent.parent
+    lookup_sha = candidate
+    if kind in ("round", "completion", "reconciliation"):
+        accepted = _accepted_plan_candidate(root, findings)
+        if accepted:
+            lookup_sha = accepted
+    tm_enabled = _pin_requires_threat_model(root, lookup_sha)
+    if not tm_enabled and given is None and not GRAPH.is_file():
+        return None, False
+    data = None
+    if GRAPH.is_file():
+        data, _code = resolved if resolved is not None else resolve_section(ref, "--threat-model")
+    rel_path = data.get("path") if isinstance(data, dict) else None
+    body = None
+    if lookup_sha:
+        body = _section_body_at_commit(root, lookup_sha, rel_path, ref, explicit_todo=explicit_todo)
+    if body is None and isinstance(data, dict):
+        graph_body = data.get("body")
+        if isinstance(graph_body, str) and graph_body.strip():
+            body = graph_body
+    if body is None:
+        return given, tm_enabled
+    vals = section_field_values(body, "Threat model")
+    if len(vals) == 1 and vals[0] and not vals[0].upper().startswith("CHANGEME"):
+        found = vals[0]
+        if given is not None and " ".join(given.split()) != " ".join(found.split()):
+            raise Refused(f"--threat-model contradicts {ref}'s committed **Threat model:** line")
+        return found, tm_enabled
+    if not tm_enabled:
+        if given is not None:
+            raise Refused(f"--threat-model cannot override {ref}, which has no single non-empty **Threat model:** line")
+        return None, False
+    if len(vals) > 1:
+        raise Refused(f"{ref} has {len(vals)} **Threat model:** lines; keep exactly one")
+    if len(vals) == 1 and not vals[0]:
+        raise Refused(f"{ref} has a blank **Threat model:** line")
+    if len(vals) == 1 and vals[0].upper().startswith("CHANGEME"):
+        raise Refused(f"{ref} still has the untouched CHANGEME placeholder in **Threat model:**")
+    raise Refused(f"{ref} has no **Threat model:** line")
+
+
 def section_findings(ref: str) -> str:
     """The section's findings file for --ref: `<receipts>/<NN-domain>/D<NN>-T<NN>-s<N>.md`, the domain the one
     `todo/<NN-domain>/` folder its number names, the folder todo/plan.json's layout.receipts."""
@@ -352,7 +451,8 @@ def fence(content: str) -> str:
     return f"{ticks}\n{content}\n{ticks}"
 
 
-def fill(body: str, args: argparse.Namespace, todo: str | None, gates: str | None) -> tuple[str, set[str], list[str]]:
+def fill(body: str, args: argparse.Namespace, todo: str | None, gates: str | None,
+         tm_enabled: bool = False) -> tuple[str, set[str], list[str]]:
     """Returns the filled prompt, the options whose values landed, and the placeholders left without a value."""
     used: set[str] = set()
     unresolved: list[str] = []
@@ -362,6 +462,7 @@ def fill(body: str, args: argparse.Namespace, todo: str | None, gates: str | Non
               "<BASE_SHA>": "--base", "<TIP_SHA>": "--candidate"}
     purpose, governing = one_line(args.purpose), one_line(args.governing)
     fidelity = one_line(args.fidelity)
+    threat_model_val = one_line(args.threat_model)
     findings = one_line(args.findings)
 
     def need(value, flag, placeholder):
@@ -431,6 +532,13 @@ def fill(body: str, args: argparse.Namespace, todo: str | None, gates: str | Non
         if FIDELITY_SPAN in line:
             used.add("--fidelity")
             line = line.replace(FIDELITY_SPAN, ticked(fidelity or DEFAULT_FIDELITY))
+        if THREAT_MODEL_SPAN in line:
+            if not threat_model_val:
+                continue
+            used.add("--threat-model")
+            line = line.replace(THREAT_MODEL_SPAN, threat_model_val)
+        if not tm_enabled and line.startswith("- Threat model: accept the section's proposed "):
+            continue
         gate_hit[0] = False
         line = SPAN.sub(span, line)
         # Only where the template's own gate placeholder was just replaced, by a mark made for this run: a value the
@@ -472,7 +580,7 @@ def resolve_commit(name: str, value: str) -> str:
     root = Path(__file__).resolve().parent.parent
     try:
         done = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{value}^{{commit}}"],
-                              capture_output=True, text=True, timeout=60) if value and not value.startswith("-") else None
+                              capture_output=True, text=True, timeout=120) if value and not value.startswith("-") else None
     except (OSError, subprocess.SubprocessError) as error:
         raise Refused(f"--{name} {value!r} is not a full 40-character commit SHA, and git could not be asked to "
                       f"resolve it ({error})")
@@ -509,6 +617,17 @@ def run(args: argparse.Namespace) -> Path:
         if resolved is None and GRAPH.is_file():
             resolved = resolve_section(args.ref, "--fidelity")
         args.fidelity = resolve_fidelity(args.ref, args.candidate, resolved=resolved, explicit_todo=explicit_todo)
+    given_threat_model = args.threat_model
+    if args.threat_model is not None and not one_line(args.threat_model):
+        raise Refused("--threat-model must not be blank")
+    tm_enabled = False
+    if args.ref and THREAT_MODEL_SPAN in body:
+        if resolved is None and GRAPH.is_file():
+            resolved = resolve_section(args.ref, "--threat-model")
+        args.threat_model, tm_enabled = resolve_threat_model(
+            args.ref, args.candidate, resolved=resolved, explicit_todo=explicit_todo,
+            given=one_line(given_threat_model), kind=args.kind, findings=args.findings,
+        )
     gates = None
     if args.gates is not None:
         try:
@@ -517,12 +636,12 @@ def run(args: argparse.Namespace) -> Path:
             raise Refused(f"--gates {args.gates} cannot be read: {getattr(error, 'strerror', None) or error}")
         if not gates.strip():
             raise Refused(f"--gates {args.gates} is empty")
-    text, used, unresolved = fill(body, args, todo, gates)
+    text, used, unresolved = fill(body, args, todo, gates, tm_enabled=tm_enabled)
     if unresolved:
         raise Refused("no value for " + "; ".join(unresolved))
     given = {"--base": args.base, "--ref": args.ref, "--todo": args.todo, "--fidelity": given_fidelity,
-             "--purpose": args.purpose, "--governing": args.governing, "--gates": args.gates,
-             "--findings": args.findings, "--failed": args.failed, "--last": given_last}
+             "--threat-model": given_threat_model, "--purpose": args.purpose, "--governing": args.governing,
+             "--gates": args.gates, "--findings": args.findings, "--failed": args.failed, "--last": given_last}
     # A value the template has no place for is refused, never dropped silently.
     extra = sorted(flag for flag, value in given.items() if value is not None and flag not in used)
     if extra:
@@ -549,6 +668,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fidelity",
                         help="the design source the section names, on every kind; with --ref and todo-graph.py it is "
                              f"read from the section's Fidelity field (default: {DEFAULT_FIDELITY})")
+    parser.add_argument("--threat-model",
+                        help="the section's Threat model line; with --ref and todo-graph.py it is read from the "
+                             "section's committed Threat model field (and must match if passed)")
     parser.add_argument("--purpose", help="one or two sentences on what the change is for (round, completion)")
     parser.add_argument("--governing", help="the spec, plan or design file that applies (all but round need it too)")
     parser.add_argument("--gates", help="a file holding the gate output (reconciliation)")

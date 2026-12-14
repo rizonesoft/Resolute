@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -16,9 +17,23 @@ import time
 import tomllib
 import unittest
 import unittest.mock
+import uuid
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 REPO_PIN = SCRIPTS.parent / ".conclave" / "reviewers.toml"
+DISPATCH_TOKEN_ENV = "CONCLAVE_TEST_DISPATCH_TOKEN"
+_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_CREATE_SUSPENDED = 0x00000004
+
+
+def _load_dispatch_helpers():
+    spec = importlib.util.spec_from_file_location("review_dispatch_helpers", SCRIPTS / "review-dispatch.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_DISPATCH_HELPERS = _load_dispatch_helpers()
 
 # One writer, one Codex reviewer, one route, no fallback. Most of the suite exercises the dispatcher against this
 # fixture, never against the repository's own pin, which a project may change; MultiCli adds the other CLIs.
@@ -39,6 +54,11 @@ FAKE_CLI = textwrap.dedent('''\
     import json, os, subprocess, sys, time
     name, args = sys.argv[1], sys.argv[2:]
     FLOOD_BOUND = 4 * 1024 * 1024
+    if os.environ.get("FAKE_REVIEWER_PID"):
+        pgid = os.getpgrp() if hasattr(os, "getpgrp") else None
+        with open(os.environ["FAKE_REVIEWER_PID"], "a", encoding="utf-8") as rec:
+            rec.write(json.dumps({"pid": os.getpid(), "pgid": pgid,
+                                  "token": os.environ.get("CONCLAVE_TEST_DISPATCH_TOKEN", "")}) + "\\n")
     mode = os.environ.get("FAKE_" + name.upper(), "ok")
     if mode == "noread":
         time.sleep(30)
@@ -125,10 +145,39 @@ FAKE_CLI = textwrap.dedent('''\
     if mode == "linger":
         # A process the reviewer started outlives it and holds the message file open for a moment, as a CLI's helper
         # process can; the reviewer exits first, so no tree kill reaches the helper.
-        ready = os.environ["FAKE_CHILD_PID"] + ".ready"
-        holder = "import sys, time; f = open(sys.argv[1], 'a'); open(sys.argv[2], 'w').close(); time.sleep(3)"
-        subprocess.Popen([sys.executable, "-c", holder, args[args.index("-o") + 1], ready], cwd=os.path.dirname(sys.executable))
+        ready = os.environ["FAKE_CHILD_PID"] + f".{os.getpid()}.ready"
+        try:
+            os.remove(ready)
+        except OSError:
+            pass
+        holder = os.environ.get(
+            "FAKE_LINGER_HOLD",
+            "import sys, time; f = open(sys.argv[1], 'a'); open(sys.argv[2], 'w').close(); time.sleep(3)",
+        )
+        ready_timeout = float(os.environ.get("FAKE_LINGER_READY_TIMEOUT", "10"))
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+        if os.name != "nt" and os.environ.get("FAKE_LINGER_DETACH") == "1":
+            kw["start_new_session"] = True
+        proc = subprocess.Popen(
+            [sys.executable, "-c", holder, args[args.index("-o") + 1], ready],
+            cwd=os.path.dirname(sys.executable),
+            **kw,
+        )
+        open(os.environ["FAKE_CHILD_PID"], "w").write(str(proc.pid))
+        deadline = time.monotonic() + ready_timeout
         while not os.path.exists(ready):
+            rc = proc.poll()
+            if rc is not None:
+                sys.stderr.write(f"linger helper exited early with status {rc} before ready signal\\n")
+                sys.exit(1)
+            if time.monotonic() >= deadline:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                except OSError:
+                    pass
+                sys.stderr.write(f"linger helper ready signal timed out after {ready_timeout:g}s\\n")
+                sys.exit(1)
             time.sleep(0.05)
 ''')
 
@@ -172,12 +221,81 @@ def pid_alive(pid):
         kernel32.CloseHandle(handle)
 
 
+def _proc_has_token(pid, token):
+    """POSIX ownership check: True when `/proc/<pid>/environ` carries `CONCLAVE_TEST_DISPATCH_TOKEN=<token>`."""
+    if os.name == "nt" or not token:
+        return False
+    needle = f"{DISPATCH_TOKEN_ENV}={token}".encode("utf-8")
+    try:
+        return needle in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+
+def _posix_pids_with_token(token):
+    """All live POSIX PIDs carrying `CONCLAVE_TEST_DISPATCH_TOKEN=<token>`."""
+    if os.name == "nt" or not token:
+        return []
+    found = []
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return found
+    for entry in entries:
+        if entry.isdigit() and int(entry) != os.getpid() and _proc_has_token(int(entry), token):
+            found.append(int(entry))
+    return found
+
+
+def _kill_verified_posix_tree(records, token):
+    """Kill only POSIX process groups/PIDs positively tied to `token`, never signaling reused/unrelated PIDs."""
+    if os.name == "nt" or not token:
+        return
+    my_pgid = os.getpgid(0)
+    killed_pgids = set()
+    # 1. Kill any process group recorded for this token if any live member still carries the token.
+    live_tagged = _posix_pids_with_token(token)
+    live_pgids = set()
+    for pid in live_tagged:
+        try:
+            pgid = os.getpgid(pid)
+            if pgid != my_pgid:
+                live_pgids.add(pgid)
+        except OSError:
+            pass
+    for rec in records:
+        if rec.get("token") != token:
+            continue
+        pgid = rec.get("pgid")
+        if isinstance(pgid, int) and pgid != my_pgid and pgid in live_pgids and pgid not in killed_pgids:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+                killed_pgids.add(pgid)
+            except ProcessLookupError:
+                pass
+    # 2. Kill any remaining tagged process group or individual process (covers spawn-before-PID-write races).
+    for pid in _posix_pids_with_token(token):
+        try:
+            pgid = os.getpgid(pid)
+            if pgid != my_pgid and pgid not in killed_pgids:
+                os.killpg(pgid, signal.SIGKILL)
+                killed_pgids.add(pgid)
+                continue
+        except OSError:
+            pass
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
 def kill_pid(pid):
     """End a process a test started, if it is still running, so a failed test leaves no sleeper behind."""
     if not pid_alive(pid):
         return
     if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True,
+                       creationflags=_CREATE_NO_WINDOW)
     else:
         try:
             os.kill(pid, 9)
@@ -195,8 +313,6 @@ class Harness(unittest.TestCase):
         (self.repo / ".conclave").mkdir()
         for name in ("review-dispatch.py", "review_pin.py", "review_layout.py"):
             shutil.copy(SCRIPTS / name, self.repo / "scripts" / name)
-        (self.repo / "scripts" / "lib").mkdir(exist_ok=True)
-        shutil.copy(SCRIPTS / "lib" / "win_job.py", self.repo / "scripts" / "lib" / "win_job.py")
         (self.repo / ".conclave/reviewers.toml").write_text(FIXTURE_PIN, encoding="utf-8")
         self.bin = Path(self._tmp.name) / "bin"
         self.bin.mkdir()
@@ -210,8 +326,51 @@ class Harness(unittest.TestCase):
         self.scratch.mkdir()
         self.prompt = self.repo / "prompt.md"
         self.prompt.write_text("Review calc.py. Do not modify any file.\n", encoding="utf-8")
+        self._active_dispatches = []
+
+    def _cleanup_active_dispatch(self, entry):
+        """Tear down one active dispatch (Windows job object or POSIX session + token-verified trees) and retire it."""
+        proc = entry.get("proc")
+        job = entry.get("job")
+        entry["job"] = None  # close each job at most once
+        token = entry.get("token")
+        rev_pid_file = entry.get("reviewer_pid_file")
+        if os.name == "nt":
+            if proc is not None or job is not None:
+                _DISPATCH_HELPERS.kill_tree(proc, job)
+        else:
+            # Never signal an already-reaped POSIX PID via killpg (its PID may already be reused).
+            if proc is not None and proc.poll() is None:
+                _DISPATCH_HELPERS.kill_tree(proc, None)
+            if token:
+                records = []
+                if rev_pid_file and rev_pid_file.exists():
+                    for line in rev_pid_file.read_text(encoding="utf-8").splitlines():
+                        try:
+                            records.append(json.loads(line))
+                        except ValueError:
+                            pass
+                _kill_verified_posix_tree(records, token)
+        if proc is not None:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
+        entry["proc"] = None
+
+    def _cleanup_all_active_dispatches(self):
+        while self._active_dispatches:
+            entry = self._active_dispatches.pop()
+            self._cleanup_active_dispatch(entry)
 
     def tearDown(self):
+        self._cleanup_all_active_dispatches()
         # On Windows a killed process releases its files a moment after it is reaped, so removal is retried briefly.
         for attempt in range(50):
             try:
@@ -234,14 +393,67 @@ class Harness(unittest.TestCase):
                 (folder / name).symlink_to(sys.executable)
         return folder
 
-    def dispatch(self, *args, cwd=None, **modes):
+    def _run_contained(self, cmd, *, env, cwd=None, input_text=None, timeout=60):
+        """Run `cmd` with full process-tree containment (Windows suspended Job Object; POSIX session + dispatch token),
+        tearing down the entire tree on normal exit, timeout, or exception."""
+        token = env.get(DISPATCH_TOKEN_ENV) or uuid.uuid4().hex
+        rev_pid_file = Path(env["FAKE_REVIEWER_PID"]) if env.get("FAKE_REVIEWER_PID") else None
+        run_env = {**env, DISPATCH_TOKEN_ENV: token}
+        entry = {"proc": None, "job": None, "token": token, "reviewer_pid_file": rev_pid_file}
+        self._active_dispatches.append(entry)
+        try:
+            if os.name == "nt":
+                job = _DISPATCH_HELPERS.create_windows_job()
+                entry["job"] = job
+                _DISPATCH_HELPERS.configure_windows_job(job)
+                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if input_text is not None else None,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                        env=run_env, cwd=cwd, creationflags=_CREATE_NO_WINDOW | _CREATE_SUSPENDED)
+                entry["proc"] = proc
+                _DISPATCH_HELPERS.assign_windows_job(job, proc)
+                _DISPATCH_HELPERS.resume_windows_process(proc)
+            else:
+                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if input_text is not None else None,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                        env=run_env, cwd=cwd, start_new_session=True)
+                entry["proc"] = proc
+            stdout, stderr = proc.communicate(input=input_text, timeout=timeout)
+            result = subprocess.CompletedProcess(cmd, proc.returncode, stdout=stdout, stderr=stderr)
+            self._cleanup_active_dispatch(entry)
+            if entry in self._active_dispatches:
+                self._active_dispatches.remove(entry)
+            return result
+        except BaseException:
+            self._cleanup_active_dispatch(entry)
+            if entry in self._active_dispatches:
+                self._active_dispatches.remove(entry)
+            raise
+
+    def dispatch(self, *args, cwd=None, writer_model="claude-opus-4-6", env_writer_model=None, include_git=False,
+                 outer_timeout=60, extra_env=None, **modes):
         system_root = {"SYSTEMROOT": os.environ["SYSTEMROOT"]} if os.name == "nt" else {}
-        env = {"PATH": f"{self.bin}{os.pathsep}{self.python_dir()}", "FAKE_LOG": str(self.log),
-               "FAKE_CHILD_PID": str(Path(self._tmp.name) / "child.pid"), **system_root,
+        wm_env = {}
+        if env_writer_model is not None:
+            wm_env["CONCLAVE_WRITER_MODEL"] = env_writer_model
+        elif writer_model is not None and "--writer-model" not in args:
+            wm_env["CONCLAVE_WRITER_MODEL"] = writer_model
+        path_parts = [str(self.bin), str(self.python_dir())]
+        if include_git:
+            git_exe = shutil.which("git")
+            if git_exe:
+                path_parts.append(str(Path(git_exe).parent))
+        token = uuid.uuid4().hex
+        reviewer_pid_file = Path(self._tmp.name) / f"reviewer-{token}.pids"
+        env = {"PATH": os.pathsep.join(path_parts), "FAKE_LOG": str(self.log),
+               "FAKE_CHILD_PID": str(Path(self._tmp.name) / "child.pid"),
+               "FAKE_REVIEWER_PID": str(reviewer_pid_file),
+               DISPATCH_TOKEN_ENV: token,
+               **system_root, **wm_env,
                **{var: str(self.scratch) for var in ("TMP", "TEMP", "TMPDIR")},
-               **{f"FAKE_{k.upper()}": v for k, v in modes.items()}}
-        result = subprocess.run([sys.executable, "-B", str(self.repo / "scripts/review-dispatch.py"), *args],
-                                capture_output=True, text=True, env=env, timeout=60, cwd=cwd)
+               **{f"FAKE_{k.upper()}": v for k, v in modes.items()},
+               **(extra_env or {})}
+        cmd = [sys.executable, "-B", str(self.repo / "scripts/review-dispatch.py"), *args]
+        result = self._run_contained(cmd, env=env, cwd=cwd, timeout=outer_timeout)
         summary = json.loads(result.stdout) if result.stdout.strip().startswith("{") else None
         return result, summary
 
@@ -305,7 +517,7 @@ class Dispatch(Harness):
         # kit's replan could move the findings file under a pass in flight and its result land in the new chain.
         record = self.repo / "docs/reviews/00-design/D00-T01-s1.md"
         record.parent.mkdir(parents=True, exist_ok=True)
-        name = os.path.normcase(os.path.realpath(record)).encode("utf-8")
+        name = os.path.normcase(os.path.abspath(record)).encode("utf-8")
         lock = Path(self.scratch) / f"review-dispatch-{hashlib.sha256(name).hexdigest()[:16]}.lock"
         lock.write_text(f"{os.getpid()} {time.time() + 1800:.0f} feedfeedfeedfeed", encoding="ascii")
         before = len(self.calls())
@@ -333,7 +545,7 @@ class Dispatch(Harness):
     def test_list_rounds_reads_the_configured_folder_unless_one_is_named(self):
         self.layout("reviews")
         record = self.repo / "reviews/00-design/D00-T01-s1.md"
-        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record))
+        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record), include_git=True)
         result, listing = self.dispatch("--list-rounds", "--json")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([r["path"] for r in listing["records"]], ["reviews/00-design/D00-T01-s1.md"])
@@ -355,7 +567,7 @@ class Dispatch(Harness):
         for flag in ("--sandbox", "read-only", "--ephemeral", "model_reasoning_effort=xhigh"):
             self.assertIn(flag, call["argv"])
         self.assertEqual(call["argv"][-1], "-", "the prompt goes on stdin, never on the command line")
-        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.SEVERITY_RUBRIC)
+        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.APPENDED_TO_EVERY_PASS)
         self.assertEqual(Path(call["cwd"]).resolve(), self.repo.resolve())
 
     def test_one_reviewer_and_no_fallback(self):
@@ -412,7 +624,7 @@ class Dispatch(Harness):
         record = self.repo / "docs/reviews/round.md"
         record.parent.mkdir(parents=True)
         record.write_text("# Findings\n", encoding="utf-8")
-        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record))
+        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record), include_git=True)
         _, summary = self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record),
                                    codex="fail")
         text = record.read_text()
@@ -458,15 +670,17 @@ class Dispatch(Harness):
         # The strict loader names what is wrong: an effort on Antigravity, a fallback, a same-family reviewer.
         module, pin, good = self.module(), self.repo / ".conclave/reviewers.toml", FIXTURE_PIN
         mini = '\n[reviewers.mini]\ncli = "codex"\nmodel = "gpt-6-mini"\neffort = "low"\n'
-        cases = {good.replace('cli = "codex"', 'cli = "agy"'):
-                     "reviewer 'sol': Antigravity carries the effort in the model name, so set no effort",
+        cases = {good.replace('cli = "codex"\nmodel = "gpt-6.1-sol"',
+                              'cli = "agy"\nmodel = "gemini-pro-orchestrator"'):
+                     "reviewer 'sol': gemini-pro-orchestrator manages its own effort and rejects --effort",
                  good.replace('cli = "codex"', 'cli = "bash"'): "reviewer 'sol' needs cli = one of " + ", ".join(module.CLIS),
                  good.replace('claude = ["sol"]', 'claude = ["sol", "mini"]') + mini:
                      "route 'claude' must list exactly one reviewer",
                  good.replace('claude = ["sol"]', 'claude = []'): "route 'claude' must list exactly one reviewer",
                  good + 'opus = ["sol"]\n': "[routes] may only name the writers " + ", ".join(module.WRITERS),
                  good + 'codex = ["sol"]\n':
-                     "route 'codex' names sol, of the writer's own family; a review comes from a different family",
+                     "route 'codex' names sol, of the writer's own family; a review comes from a different family"
+                     ' (only a Codex writer may opt in, with same_family = ["codex"])',
                  good.replace('effort = "xhigh"', 'effort = "xhigh"\nsandbox = "workspace-write"'):
                      "reviewer 'sol' has unknown keys: sandbox"}
         for text, message in cases.items():
@@ -531,7 +745,7 @@ class Dispatch(Harness):
     def test_list_rounds_reads_back_what_record_wrote(self):
         # Two rounds written by record itself: one reviewed, one where the reviewer returned no review.
         record = self.repo / "docs/reviews/00-design/D00-T01-s1.md"
-        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record))
+        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record), include_git=True)
         self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record), codex="fail")
         result, listing = self.dispatch("--list-rounds", "--json")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -819,6 +1033,165 @@ class Dispatch(Harness):
         self.assertNotIn("left", result.stderr)
         self.assertEqual(list(self.scratch.iterdir()), [], "the reviewer's scratch directory was not removed")
 
+    def test_linger_ready_wait_bounds_dead_and_hung_helpers_and_isolates_ready_signal(self):
+        # 1. A successful linger run leaves an invocation-scoped ready file that must not fool a second failing run,
+        # and its lingering holder descendant is cleaned up when the dispatch returns (both Windows and POSIX).
+        child_pid_file = Path(self._tmp.name) / "child.pid"
+        child_pid_file.unlink(missing_ok=True)
+        ok_res, ok_sum = self.dispatch(
+            "--writer", "claude", "--prompt", str(self.prompt), codex="linger",
+            extra_env={
+                "FAKE_LINGER_DETACH": "1",
+                "FAKE_LINGER_HOLD": "import sys, time; open(sys.argv[1], 'a'); open(sys.argv[2], 'w').close(); time.sleep(30)",
+            },
+        )
+        self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
+        self.assertEqual(ok_sum["reviewer"], "sol")
+        self.assertTrue(child_pid_file.exists())
+        ok_holder_pid = int(child_pid_file.read_text(encoding="utf-8").strip())
+        for _ in range(30):
+            if not pid_alive(ok_holder_pid):
+                break
+            time.sleep(0.1)
+        self.assertFalse(pid_alive(ok_holder_pid), "detached lingering holder must not survive completed dispatch cleanup")
+
+        # 2. A dead linger helper causes the fake reviewer to exit nonzero promptly with an early-exit diagnostic.
+        started = time.monotonic()
+        dead_res, dead_sum = self.dispatch(
+            "--writer", "claude", "--prompt", str(self.prompt), "--timeout", "15",
+            codex="linger", extra_env={"FAKE_LINGER_HOLD": "import sys; sys.exit(7)"},
+        )
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(dead_res.returncode, 1)
+        self.assertEqual(dead_sum["failover"][0]["reason"], "exited 1")
+        # Also verify the fake reviewer's own stderr distinguishes early exit from deadline expiry (via contained run).
+        direct_rev_file = Path(self._tmp.name) / "direct-reviewer.pids"
+        direct_env = {
+            **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if os.name == "nt" else {}),
+            "PATH": os.environ.get("PATH", ""),
+            "FAKE_LOG": str(self.log),
+            "FAKE_CHILD_PID": str(child_pid_file),
+            "FAKE_REVIEWER_PID": str(direct_rev_file),
+            "FAKE_CODEX": "linger",
+            "FAKE_LINGER_HOLD": "import sys; sys.exit(7)",
+        }
+        out_msg = Path(self._tmp.name) / "direct-dead.txt"
+        direct_dead = self._run_contained(
+            [str(self.codex), "-o", str(out_msg)],
+            env=direct_env, input_text="p\n", timeout=15,
+        )
+        self.assertEqual(direct_dead.returncode, 1)
+        self.assertIn("exited early with status 7", direct_dead.stderr)
+
+        # 3. A hung linger helper (never creates ready) hits the bounded ready deadline, kills the helper, and fails promptly.
+        child_pid_file.unlink(missing_ok=True)
+        started = time.monotonic()
+        hung_res, hung_sum = self.dispatch(
+            "--writer", "claude", "--prompt", str(self.prompt), "--timeout", "15",
+            codex="linger",
+            extra_env={"FAKE_LINGER_HOLD": "import time; time.sleep(60)", "FAKE_LINGER_READY_TIMEOUT": "0.5"},
+        )
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(hung_res.returncode, 1)
+        self.assertEqual(hung_sum["failover"][0]["reason"], "exited 1")
+        self.assertTrue(child_pid_file.exists(), "linger must record helper pid")
+        helper_pid = int(child_pid_file.read_text(encoding="utf-8").strip())
+        for _ in range(30):
+            if not pid_alive(helper_pid):
+                break
+            time.sleep(0.1)
+        self.assertFalse(pid_alive(helper_pid), "timed-out linger helper must be killed and reaped")
+        direct_hung = self._run_contained(
+            [str(self.codex), "-o", str(out_msg)],
+            env={**direct_env, "FAKE_LINGER_HOLD": "import time; time.sleep(60)", "FAKE_LINGER_READY_TIMEOUT": "0.3"},
+            input_text="p\n", timeout=15,
+        )
+        self.assertEqual(direct_hung.returncode, 1)
+        self.assertIn("ready signal timed out", direct_hung.stderr)
+
+    def test_linger_outer_timeout_exception_teardown_and_pid_reuse_safety(self):
+        # 1. Outer timeout fires BEFORE the inner 30s timeout and tears down dispatcher, fake reviewer, and sleepchild.
+        child_pid_file = Path(self._tmp.name) / "child.pid"
+        child_pid_file.unlink(missing_ok=True)
+        started = time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--timeout", "30",
+                          codex="sleepchild", outer_timeout=2)
+        self.assertLess(time.monotonic() - started, 15, "outer timeout must fire well before inner 30s timeout")
+        self.assertTrue(child_pid_file.exists(), "sleepchild must have started before outer timeout")
+        grandchild_pid = int(child_pid_file.read_text(encoding="utf-8").strip())
+        rev_files = list(Path(self._tmp.name).glob("reviewer-*.pids"))
+        self.assertTrue(rev_files, "fake reviewer must have recorded its pid")
+        rev_pids = [json.loads(line)["pid"] for f in rev_files for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertTrue(rev_pids)
+        for pid in [*rev_pids, grandchild_pid]:
+            for _ in range(40):
+                if not pid_alive(pid):
+                    break
+                time.sleep(0.1)
+            self.assertFalse(pid_alive(pid), f"process {pid} survived outer timeout tree teardown")
+
+        # 2. Post-launch exception during communicate() tears down the started tree and reaps the dispatcher.
+        child_pid_file.unlink(missing_ok=True)
+        orig_comm = subprocess.Popen.communicate
+
+        def boom_after_child(proc_self, *a, **kw):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not (child_pid_file.exists() and child_pid_file.read_text().strip()):
+                time.sleep(0.05)
+            raise RuntimeError("injected post-launch failure")
+
+        with unittest.mock.patch.object(subprocess.Popen, "communicate", autospec=True, side_effect=boom_after_child):
+            with self.assertRaises(RuntimeError):
+                self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--timeout", "30",
+                              codex="sleepchild", outer_timeout=30)
+        exc_child = int(child_pid_file.read_text(encoding="utf-8").strip())
+        for _ in range(40):
+            if not pid_alive(exc_child):
+                break
+            time.sleep(0.1)
+        self.assertFalse(pid_alive(exc_child), "grandchild survived post-launch exception cleanup")
+
+        # 3. Teardown cleanup kills an outstanding registered process and retires the entry.
+        sleeper_kw = {"creationflags": _CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
+        sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], **sleeper_kw)
+        self._active_dispatches.append({"proc": sleeper, "job": None, "token": "td-tok", "reviewer_pid_file": None})
+        self._cleanup_all_active_dispatches()
+        self.assertEqual(self._active_dispatches, [])
+        for _ in range(40):
+            if not pid_alive(sleeper.pid):
+                break
+            time.sleep(0.1)
+        self.assertFalse(pid_alive(sleeper.pid), "outstanding process survived teardown cleanup")
+
+        # 4. POSIX PID-reuse guards: never signal mismatched token PIDs or an already-reaped dispatcher PID.
+        if os.name != "nt":
+            with unittest.mock.patch.object(os, "killpg") as mock_killpg, \
+                    unittest.mock.patch.object(os, "kill") as mock_kill, \
+                    unittest.mock.patch(f"{__name__}._posix_pids_with_token", return_value=[]):
+                _kill_verified_posix_tree([{"pid": 999999, "pgid": 999999, "token": "wrong-tok"}], "expected-tok")
+                mock_killpg.assert_not_called()
+                mock_kill.assert_not_called()
+            reaped = unittest.mock.MagicMock()
+            reaped.pid = 999998
+            reaped.poll.return_value = 0
+            reaped.stdout = None
+            reaped.stderr = None
+            with unittest.mock.patch.object(_DISPATCH_HELPERS, "kill_tree") as mock_kt, \
+                    unittest.mock.patch(f"{__name__}._kill_verified_posix_tree") as mock_verified:
+                self._cleanup_active_dispatch({"proc": reaped, "job": None, "token": "tok-reaped",
+                                               "reviewer_pid_file": None})
+                mock_kt.assert_not_called()
+                mock_verified.assert_called_once_with([], "tok-reaped")
+
+        # 5. Template and SDK installed copy parity when running inside Conclave-SDK (works from either depth).
+        repo_root = next((p for p in Path(__file__).resolve().parents if (p / "forge.py").is_file()), None)
+        if repo_root is not None:
+            tmpl = repo_root / "kits/reviewer/templates/scripts/tests/test_review_dispatch.py"
+            inst = repo_root / "scripts/tests/test_review_dispatch.py"
+            if tmpl.is_file() and inst.is_file():
+                self.assertEqual(tmpl.read_bytes(), inst.read_bytes(), "installed test_review_dispatch.py is out of sync")
+
     def test_a_reviewer_that_never_reads_a_large_prompt_still_times_out(self):
         # Larger than any pipe buffer: a blocking write here would hang past the timeout.
         self.prompt.write_text("Review this.\n" + "x" * 1_000_000, encoding="utf-8")
@@ -929,14 +1302,16 @@ class Dispatch(Harness):
         # as a writer meets them: exit 1, a summary with no reviewer, the step named in the reason.
         module = self.module()
         environment = {"PATH": f"{self.bin}{os.pathsep}{Path(sys.executable).parent}", "FAKE_LOG": str(self.log),
-                       "PATHEXT": ".CMD;.EXE", **{var: str(self.scratch) for var in ("TMP", "TEMP", "TMPDIR")}}
+                       "PATHEXT": ".CMD;.EXE", "CONCLAVE_WRITER_MODEL": "claude-opus-4-6",
+                       **{var: str(self.scratch) for var in ("TMP", "TEMP", "TMPDIR")}}
         for function, step in (("create_windows_job", "create job"), ("configure_windows_job", "configure job"),
                                ("assign_windows_job", "assign to job"), ("resume_windows_process", "resume")):
             with self.subTest(step=step):
                 printed = io.StringIO()
                 with unittest.mock.patch.object(module, function, side_effect=OSError("injected failure")), \
                         unittest.mock.patch.dict(os.environ, environment), contextlib.redirect_stdout(printed):
-                    code = module.main(["--writer", "claude", "--prompt", str(self.prompt), "--pin",
+                    code = module.main(["--writer", "claude", "--writer-model", "claude-opus-4-6",
+                                        "--prompt", str(self.prompt), "--pin",
                                         str(self.repo / ".conclave/reviewers.toml")])
                 summary = json.loads(printed.getvalue())
                 self.assertEqual(code, 1)
@@ -1144,14 +1519,22 @@ class Dispatch(Harness):
                 self.assertIsNone(module.read_rounds(edited), "a broken completion review must not hide behind rounds")
 
     def test_the_writers_notes_after_a_completion_review_are_read_back(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=self.repo, check=True)
+        subprocess.run(["git", "config", "user.name", "T"], cwd=self.repo, check=True)
+        (self.repo / "src.py").write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "src.py"], cwd=self.repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "seed"], cwd=self.repo, check=True)
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True, check=True).stdout.strip()[:8]
         record = self.repo / "docs/reviews/c.md"
         self.complete(record, codex="completion")
+        impl_line = f"- Implemented: gap 1, fixed ctrl-o, in {sha} at src.py:1; unittest -> 1 passed"
+        filed_line = "- Filed: D02 T01 §9 (gap 2) because another section owns it"
         with open(record, "a", encoding="utf-8", newline="") as handle:
-            handle.write("\n- Implemented: gap 1 in abc1234.\n- Filed: D02 T01 §9 (gap 2)\n")
-        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record))
+            handle.write(f"\n{impl_line}\n{filed_line}\n")
+        self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record), include_git=True)
         found = self.module().read_findings(record.read_bytes().decode("utf-8"))
-        self.assertEqual(found["completions"][0]["notes"], ["- Implemented: gap 1 in abc1234.",
-                                                            "- Filed: D02 T01 §9 (gap 2)"])
+        self.assertEqual(found["completions"][0]["notes"], [impl_line, filed_line])
         self.assertEqual([r["number"] for r in found["rounds"]], [1])
 
 
@@ -1160,7 +1543,7 @@ def bad_pins(good):
     mini = '\n[reviewers.mini]\ncli = "codex"\nmodel = "gpt-6-mini"\neffort = "low"\n'
     return (good.replace('effort = "xhigh"', 'effort = "extreme"'),
             good.replace('cli = "codex"', 'cli = "bash"'),
-            # Antigravity takes no effort, and Claude Code cannot review its own family's work.
+            # Antigravity requires a Google model (not gpt-*), and Claude Code cannot review its own family's work.
             good.replace('cli = "codex"', 'cli = "agy"'),
             good.replace('cli = "codex"', 'cli = "claude"'),
             good.replace('claude = ["sol"]', 'claude = ["opus"]'),
@@ -1344,13 +1727,13 @@ class Schedule(Harness):
         (call,) = self.calls()
         self.assertEqual(self.effort_of(call), "medium")
         self.assertNotIn("## Lenses for this pass", call["stdin"])
-        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.SEVERITY_RUBRIC)
+        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.APPENDED_TO_EVERY_PASS)
 
     def test_a_pin_without_a_schedule_keeps_the_reviewers_effort_and_prompt(self):
         (self.repo / ".conclave/reviewers.toml").write_text(FIXTURE_PIN, encoding="utf-8")
         summary, (call,) = self.round()
         self.assertEqual(self.effort_of(call), "xhigh")
-        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.SEVERITY_RUBRIC)
+        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.APPENDED_TO_EVERY_PASS)
         self.assertNotIn("position", summary)
 
     def test_check_pin_reports_the_schedule(self):
@@ -1447,7 +1830,7 @@ class MultiCli(Harness):
         self.assertEqual(json.loads(call["settings"]),
                          {"permissions": {"deny": ["write_file(*)", "edit_file(*)", "mcp(*)"]}})
         self.assertFalse(Path(call["argv"][call["argv"].index("--settings") + 1]).exists(), "the settings file is scratch")
-        expected_prompt = self.prompt.read_text().rstrip("\n") + self.module().review_pin.SEVERITY_RUBRIC
+        expected_prompt = self.prompt.read_text().rstrip("\n") + self.module().review_pin.APPENDED_TO_EVERY_PASS
         if os.name == "nt":
             # The fake is a .cmd shim on Windows, so the prompt must arrive by file, never as argument text.
             self.assertTrue(call["argv"][-1].startswith("-p=Follow the review instructions in the file "))
@@ -1464,14 +1847,14 @@ class MultiCli(Harness):
         self.assertEqual(call["argv"][call["argv"].index("--permission-mode") + 1], "plan")
         self.assertEqual(call["argv"][call["argv"].index("--model") + 1], "claude-sonnet-5-5")
         self.assertEqual(call["argv"][call["argv"].index("--effort") + 1], "high")
-        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.SEVERITY_RUBRIC)
+        self.assertEqual(call["stdin"], self.prompt.read_text().rstrip("\n") + self.module().review_pin.APPENDED_TO_EVERY_PASS)
 
     def test_a_large_prompt_reaches_gemini_by_file(self):
         self.prompt.write_text("x" * 150_000, encoding="utf-8")
         self.dispatch("--writer", "codex", "--prompt", str(self.prompt))
         (call,) = self.calls()
         self.assertTrue(call["argv"][-1].startswith("-p=Follow the review instructions in the file "))
-        self.assertEqual(call["from_file"], ("x" * 150_000) + self.module().review_pin.SEVERITY_RUBRIC)
+        self.assertEqual(call["from_file"], ("x" * 150_000) + self.module().review_pin.APPENDED_TO_EVERY_PASS)
 
     def test_a_windows_shim_never_gets_prompt_text_in_its_arguments(self):
         reviewer = {"cli": "agy", "model": "gemini-4-argon-high"}
@@ -1482,14 +1865,60 @@ class MultiCli(Harness):
         argv, _ = self.module().command(reviewer, "/usr/bin/agy", "short prompt", Path("/p.md"), Path("o"), 60)
         self.assertEqual(argv[-1], "-p=short prompt")
 
-    def test_a_scheduled_effort_reaches_claude_and_never_antigravity(self):
+    def test_effort_reaches_claude_and_neon_but_never_orchestrator(self):
         module = self.module()
         claude = {"cli": "claude", "model": "claude-sonnet-5-5", "effort": "high"}
         argv, _ = module.command(claude, "/usr/bin/claude", "p", Path("/p.md"), Path("o"), 60, "low")
         self.assertEqual(argv[argv.index("--effort") + 1], "low")
-        argv, _ = module.command({"cli": "agy", "model": "gemini-4-argon-high"}, "/usr/bin/agy", "p", Path("/p.md"),
-                                 Path("o"), 60, "low")
-        self.assertNotIn("low", " ".join(argv))
+        neon = {"cli": "agy", "model": "gemini-4-neon-medium"}
+        argv, _ = module.command(neon, "/usr/bin/agy", "p", Path("/p.md"), Path("o"), 60, "high")
+        self.assertIn("--effort=high", argv)
+        argv, _ = module.command(neon, "/usr/bin/agy", "p", Path("/p.md"), Path("o"), 60, None)
+        self.assertFalse([a for a in argv if a.startswith("--effort")])
+        orch = {"cli": "agy", "model": "gemini-pro-orchestrator"}
+        argv, _ = module.command(orch, "/usr/bin/agy", "p", Path("/p.md"), Path("o"), 60, "low")
+        self.assertFalse([a for a in argv if a.startswith("--effort")])
+
+    def test_unscheduled_neon_dispatches_explicit_effort_and_records_it(self):
+        pin = self.repo / ".conclave/reviewers.toml"
+        pin.write_text(
+            'schema_version = 1\n\n[reviewers.neon]\ncli = "agy"\nmodel = "gemini-4-neon-medium"\neffort = "high"\n'
+            '\n[routes]\nclaude = ["neon"]\n',
+            encoding="utf-8",
+        )
+        record = self.repo / "docs/reviews/neon-effort.md"
+        result, summary = self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record),
+                                        agy="say", say="Checked.\nOVERALL: approve")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((summary["cli"], summary["model"], summary["effort"]), ("agy", "gemini-4-neon-medium", "high"))
+        self.assertIn("--effort=high", self.calls()[-1]["argv"])
+        _, listing = self.dispatch("--list-rounds", "--json")
+        listed = listing["records"][0]["rounds"][0]
+        self.assertEqual(listed["effort"], "high")
+
+        # Omitting effort sends no --effort flag and records None.
+        pin.write_text(
+            'schema_version = 1\n\n[reviewers.neon]\ncli = "agy"\nmodel = "gemini-4-neon-medium"\n'
+            '\n[routes]\nclaude = ["neon"]\n',
+            encoding="utf-8",
+        )
+        result, summary = self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record),
+                                        agy="say", say="Checked.\nOVERALL: approve")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIsNone(summary["effort"])
+        self.assertFalse([a for a in self.calls()[-1]["argv"] if a.startswith("--effort")])
+
+        # Effort-free Orchestrator pin still runs and passes no --effort flag.
+        pin.write_text(
+            'schema_version = 1\n\n[reviewers.orch]\ncli = "agy"\nmodel = "gemini-pro-orchestrator"\n'
+            '\n[routes]\nclaude = ["orch"]\n',
+            encoding="utf-8",
+        )
+        result, summary = self.dispatch("--writer", "claude", "--prompt", str(self.prompt), "--record", str(record),
+                                        agy="say", say="Checked.\nOVERALL: approve")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIsNone(summary["effort"])
+        self.assertFalse([a for a in self.calls()[-1]["argv"] if a.startswith("--effort")])
 
     def test_a_schedule_is_checked_against_every_effort_taking_cli(self):
         module = self.module()
@@ -1503,7 +1932,8 @@ class MultiCli(Harness):
 
 
 class SeverityRubricDispatch(Harness):
-    """Every dispatched pass receives review_pin.SEVERITY_RUBRIC once, regardless of schedule or lens list (D00 T01 §11)."""
+    """Every dispatched pass receives review_pin.SEVERITY_RUBRIC (D00 T01 §11) and review_pin.FINDING_LABEL (D00 T05 §1)
+    once each, regardless of schedule, pass kind or lens list."""
 
     CANDIDATE = "a" * 40
 
@@ -1534,6 +1964,7 @@ class SeverityRubricDispatch(Harness):
 
     def test_unscheduled_and_lensless_rotation_and_three_pass_passes_receive_rubric_once(self):
         rubric = self._rubric()
+        label = self.module().review_pin.FINDING_LABEL.strip()
         # 1. Unscheduled pin (no [schedule]).
         (self.repo / ".conclave/reviewers.toml").write_text(FIXTURE_PIN, encoding="utf-8")
         self.log.unlink(missing_ok=True)
@@ -1543,7 +1974,7 @@ class SeverityRubricDispatch(Harness):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(summary["review"].splitlines()[-1], "OVERALL: approve")
         (call,) = self.calls()
-        self.assertEqual(call["stdin"].count(rubric), 1)
+        self.assertEqual((call["stdin"].count(rubric), call["stdin"].count(label)), (1, 1))
 
         # 2. Rotation pin: lensless completion, plan, and round.
         (self.repo / ".conclave/reviewers.toml").write_text(SCHEDULED_PIN, encoding="utf-8")
@@ -1560,7 +1991,7 @@ class SeverityRubricDispatch(Harness):
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(summary["review"].splitlines()[-1], reply.splitlines()[-1])
                 (call,) = self.calls()
-                self.assertEqual(call["stdin"].count(rubric), 1)
+                self.assertEqual((call["stdin"].count(rubric), call["stdin"].count(label)), (1, 1))
 
         # 3. Three-pass pin with lensless completion: plan, round, completion (gaps), and reconciliation (contested grade -> P3).
         (self.repo / ".conclave/reviewers.toml").write_text(self.THREE_PASS_LENSLESS_COMPLETION, encoding="utf-8")
@@ -1573,17 +2004,20 @@ class SeverityRubricDispatch(Harness):
             with self.subTest(schedule="three-pass", kind=kind):
                 self.log.unlink(missing_ok=True)
                 res, summary = self.dispatch("--kind", kind, "--candidate", self.CANDIDATE,
-                                             "--writer", "claude", "--writer-model", "claude-opus-5-5",
-                                             "--prompt", str(self.prompt),
+                                             "--writer", "claude", "--prompt", str(self.prompt),
                                              "--record", str(tp_rec), codex="say", say=reply)
                 self.assertEqual(res.returncode, 0, res.stderr)
                 (call,) = self.calls()
-                self.assertEqual(call["stdin"].count(rubric), 1)
+                self.assertEqual((call["stdin"].count(rubric), call["stdin"].count(label)), (1, 1))
         # Fill the real production reconciliation-review-prompt.md and have the stub read the findings file on disk
         # for both a named-path finding (retains P2, blocking=True) and a pathless Writer-note dispute (P3, blocking=False).
         (self.repo / "docs").mkdir(exist_ok=True)
+        (self.repo / "scripts").mkdir(exist_ok=True)
         shutil.copyfile(SCRIPTS.parent / "docs" / "reconciliation-review-prompt.md",
                         self.repo / "docs" / "reconciliation-review-prompt.md")
+        for helper in ("review-prompt.py", "review_pin.py", "review_layout.py"):
+            if (SCRIPTS / helper).is_file():
+                shutil.copyfile(SCRIPTS / helper, self.repo / "scripts" / helper)
         gates_file = self.repo / "gates.txt"
         gates_file.write_text("OK\n", encoding="utf-8")
         for label, note_line, want_grade, want_blocking in (
@@ -1597,7 +2031,7 @@ class SeverityRubricDispatch(Harness):
                     fh.write(f"\n## Writer note: contested grade\n\n- {note_line}\n")
                 filled_prompt = self.repo / f"reconcile-{label}.md"
                 filled = subprocess.run(
-                    [sys.executable, "-B", str(SCRIPTS / "review-prompt.py"), "--kind", "reconciliation",
+                    [sys.executable, "-B", str(self.repo / "scripts" / "review-prompt.py"), "--kind", "reconciliation",
                      "--candidate", self.CANDIDATE, "--failed", self.CANDIDATE, "--ref", "D00 T01 §11",
                      "--fidelity", "none (Surface: no)",
                      "--findings", case_rec.name, "--gates", str(gates_file), "--governing", "AGENTS.md",
@@ -1608,15 +2042,14 @@ class SeverityRubricDispatch(Harness):
                 self.assertEqual(filled.returncode, 0, filled.stderr)
                 self.log.unlink(missing_ok=True)
                 res, summary = self.dispatch(
-                    "--kind", "reconciliation", "--candidate", self.CANDIDATE,
-                    "--writer", "claude", "--writer-model", "claude-opus-5-5",
+                    "--kind", "reconciliation", "--candidate", self.CANDIDATE, "--writer", "claude",
                     "--prompt", str(filled_prompt), "--record", str(case_rec), codex="regrade",
                 )
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(summary["highest"], want_grade)
                 self.assertIs(summary["blocking"], want_blocking)
                 (call,) = self.calls()
-                self.assertEqual(call["stdin"].count(rubric), 1)
+                self.assertEqual((call["stdin"].count(rubric), call["stdin"].count(label)), (1, 1))
                 self.assertIn(case_rec.name, call["stdin"])
 
 
@@ -1652,6 +2085,82 @@ class RepositoryPin(unittest.TestCase):
         with open(REPO_PIN, "rb") as handle:
             pin = tomllib.load(handle)
         self.assertEqual(pin["schedule"]["severity_stop_after"], todo_graph.SEVERITY_CUTOFF_ROUND)
+
+
+class WriterModelTests(Harness):
+    def test_refuses_missing_alias_moving_whitespace_and_conflicts_before_starting_reviewer(self):
+        # Missing flag and env.
+        res, _ = self.dispatch("--writer", "claude", "--prompt", str(self.prompt), writer_model=None)
+        self.assertEqual(res.returncode, 2)
+        self.assertEqual(self.calls(), [])
+        self.assertIn("--writer-model", res.stderr)
+
+        # Explicit empty or invalid flag even when CONCLAVE_WRITER_MODEL is valid.
+        for bad in ("", "opus", "opus[1m]", "sonnet[1m]", "claude-opus-latest[1m]", "gpt-latest",
+                    "claude-opus-4-6!", "claude-opus-4-6 ", "claude-opus-4-6\n"):
+            res, _ = self.dispatch("--writer", "claude", "--writer-model", bad, "--prompt", str(self.prompt),
+                                   env_writer_model="claude-opus-4-6")
+            self.assertEqual(res.returncode, 2, f"expected refusal for {bad!r}")
+            self.assertEqual(self.calls(), [], f"reviewer started for {bad!r}")
+
+        # Conflicting flag and env.
+        res, _ = self.dispatch("--writer", "claude", "--writer-model", "claude-opus-4-6",
+                               "--prompt", str(self.prompt), env_writer_model="gemini-4-neon-medium")
+        self.assertEqual(res.returncode, 2)
+        self.assertEqual(self.calls(), [])
+        self.assertIn("conflicts", res.stderr)
+
+        # Read-only commands still succeed with no writer model.
+        for ro_args in (("--check-pin",), ("--list-rounds",)):
+            res, _ = self.dispatch(*ro_args, writer_model=None)
+            self.assertEqual(res.returncode, 0, f"{ro_args} failed: {res.stderr}")
+
+    def test_accepts_matching_and_digitless_orchestrator_and_round_trips_findings(self):
+        rec = self.repo / "docs/reviews/wm.md"
+        # Matching flag + env.
+        res, summary = self.dispatch("--writer", "claude", "--writer-model", "claude-opus-4-6",
+                                     "--prompt", str(self.prompt), "--record", str(rec),
+                                     env_writer_model="claude-opus-4-6")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(summary["writer_model"], "claude-opus-4-6")
+
+        # Digitless fixed model id (gemini-pro-orchestrator) and fixed model with context suffix accepted.
+        res2, summary2 = self.dispatch("--writer", "claude", "--prompt", str(self.prompt),
+                                       "--record", str(rec), env_writer_model="gemini-pro-orchestrator")
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        self.assertEqual(summary2["writer_model"], "gemini-pro-orchestrator")
+        res3, summary3 = self.dispatch("--writer", "claude", "--writer-model", "claude-opus-4-6[1m]",
+                                       "--prompt", str(self.prompt), "--record", str(rec), writer_model=None)
+        self.assertEqual(res3.returncode, 0, res3.stderr)
+        self.assertEqual(summary3["writer_model"], "claude-opus-4-6[1m]")
+
+        mod = self.module()
+        found = mod.read_findings(rec.read_text(encoding="utf-8"))
+        self.assertIsNotNone(found)
+        self.assertEqual([r["writer_model"] for r in found["rounds"]],
+                         ["claude-opus-4-6", "gemini-pro-orchestrator", "claude-opus-4-6[1m]"])
+
+        # Round-trip one-pass kinds (plan, completion, reconciliation) and reject duplicate/invalid Writer model lines.
+        one = self.repo / "docs/reviews/one.md"
+        sha = "a" * 40
+        for kind in ("plan", "completion", "reconciliation"):
+            mod.record_completion(one, {"writer": "claude", "writer_model": "claude-opus-4-6", "reviewer": "sol",
+                                        "model": "gpt-6.1-sol", "cli": "codex", "effort": "medium", "failover": [],
+                                        "review": "Clean.\nHIGHEST: none"}, "2026-12-01T10:00:00Z", sha, kind=kind)
+        parsed = mod.read_findings(one.read_text(encoding="utf-8"))
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["plans"][0]["writer_model"], "claude-opus-4-6")
+        self.assertEqual(parsed["completions"][0]["writer_model"], "claude-opus-4-6")
+        self.assertEqual(parsed["reconciliations"][0]["writer_model"], "claude-opus-4-6")
+
+        # Duplicate Writer model line or alias value must fail read_findings.
+        dup = one.read_text(encoding="utf-8").replace(
+            "- Writer model: claude-opus-4-6\n",
+            "- Writer model: claude-opus-4-6\n- Writer model: claude-opus-4-6\n", 1,
+        )
+        self.assertIsNone(mod.read_findings(dup))
+        bad_alias = one.read_text(encoding="utf-8").replace("- Writer model: claude-opus-4-6", "- Writer model: opus", 1)
+        self.assertIsNone(mod.read_findings(bad_alias))
 
 
 if __name__ == "__main__":
