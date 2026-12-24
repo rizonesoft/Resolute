@@ -2815,6 +2815,8 @@ def _writer_tails_after(found, last_returned):
     recons = found["reconciliations"]
     start = next((idx + 1 for idx, entry in enumerate(recons) if entry is last_returned), 0)
     for entry in recons[start:]:
+        if returned_one_pass(entry, "reconciliation"):
+            break
         tails.append(pair(entry))
     return tails
 

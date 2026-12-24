@@ -106,7 +106,7 @@
     },
     "scripts/review-dispatch.py": {
       "kit": "reviewer",
-      "sha256": "b181d91f52b990ee852058ebdddd4c0b3d455bcdbe4d6f26c66202ae4d022684"
+      "sha256": "87139dc4d7bf697ac54bf541e2d27b11efe89cb442be27bab2608437d2d20ba4"
     },
     "scripts/review-prompt.py": {
       "kit": "reviewer",
@@ -173,7 +173,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "99b665f3128beee7bde1ec19dae1cc3043f92b87"
+      "sdk_commit": "521025100695d532e765bcd72545c0fe3b7469ce"
     },
     "todo": {
       "agents": [
