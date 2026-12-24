@@ -497,7 +497,8 @@ def _one_of(value, allowed):
 LENSES = {
     "plan": "Will this section, built exactly as written, produce a 100% complete feature? Name every missing "
             "control, state, setting consumer, error or refusal path, undo or reverse path, Ctrl+K reach, persistence "
-            "read-back and test, and every `Done when:` that cannot fail.",
+            "read-back and test, and every `Done when:` that cannot fail. Then name the strongest product a user could "
+            "pick for this job instead, and what the section must add inside its own surface to beat it.",
     "plan-delivery": "Did the build deliver every checklist item and `Done when:` of the section, with nothing "
                      "partial, stubbed or quietly narrowed?",
     "adversarial": "How does this fail on hostile input, races, aborts, cancellation, automation or links?",
@@ -516,7 +517,18 @@ LENSES = {
     "optimization": "Where does it waste time, memory, allocations, I/O or redraws on the paths users hit, and what "
                     "measured target does it miss?",
     "record": "Does the evidence match what ran, with owned deferrals and an earned flip of every item?",
+    "excellence": "Does the result do its job better than the strongest product a user could pick instead? Write one line "
+                  "`COMPETITOR: <product and version>`: a real product or the best-known project of its kind, never the "
+                  "approved design, a reference picture, a library or an earlier version of this one. Compare speed, steps, "
+                  "defaults, error recovery, accessibility and polish, from what the candidate shows and what you know of "
+                  "the product, and say which you could not judge. Number each way the result falls short, with a "
+                  "measurable target. A shortfall is `P3` unless the section's own promise fails. Only a section with "
+                  "nothing that a user or another program meets may write `COMPETITOR: none, <why>`.",
 }
+# A lens whose verdict alone does not show that its question was answered: the line that shows it. Of 748 completion
+# reviews read on 2026-12-24, 172 named a competitor and 158 said that they had not compared.
+LENS_EVIDENCE = {"excellence": re.compile(
+    r"^[ \t]*[`*]*COMPETITOR:[`* \t]*(?!none[`*.,; \t]*$)[^`*\s]", re.M | re.I)}
 # The lenses a pass has only for a section with a surface (`lenses_for`), so the pass does not always have them and a
 # conditional entry may give them to it by path as well.
 SURFACE_GATED = {"round": ("design",)}
@@ -1247,9 +1259,11 @@ APPENDED_TO_EVERY_PASS = SEVERITY_RUBRIC + FINDING_LABEL
 
 def missing_lens_verdicts(lenses, review):
     """The scheduled lenses a reply gave no `LENS <name>: clean` or `LENS <name>: findings` line for, in schedule
-    order. Empty means every lens has its verdict."""
+    order, and those whose verdict stands without the line that shows its question was answered (`LENS_EVIDENCE`).
+    Empty means every lens has its verdict."""
     seen = {m[1] for m in (LENS_LINE.match(line.strip()) for line in (review or "").splitlines()) if m}
-    return [name for name in lenses if name not in seen]
+    return [name for name in lenses if name not in seen
+            or (name in LENS_EVIDENCE and not LENS_EVIDENCE[name].search(review or ""))]
 
 
 def main(argv=None):

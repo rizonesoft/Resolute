@@ -16,7 +16,7 @@ Claude Code and Antigravity write; Codex only reviews. The installed pin routes 
 
 The pin's `[schedule]` sets each pass's lenses and optional reasoning effort, so the writer never picks them, and it has two shapes. The installed pin gives Astra medium effort for plan and initial round reviews, then low for completion and reconciliation. Check which one applies first: `python scripts/review_pin.py --check` loads the pin, and `[schedule] policy` says which flow runs. `python scripts/review_pin.py --lenses <kind>` prints a three-pass pin's lenses for a pass and `--caps` prints its `pass_cap`, `at_cap`, `no_progress_cap` and `recurrence_cap`.
 
-- **Three-pass** (`policy = "three-pass"`, what a new install starts on): a plan review before the build, one round after it, one completion review of the final candidate, and a reconciliation only after a pass that returned gaps.
+- **Three-pass** (`policy = "three-pass"`, what a new install starts on): a plan review before the build, one round after it, one completion review of the final candidate, and a reconciliation only after a pass that returned gaps, or after a complete one when a later commit changed the work (the repair of a red build).
 - **Rotation** (no `policy` key): a plan review, a completion review, then rounds at falling effort and one lens per round until a round has no `P1` or `P2` finding.
 
 Severity is graded by impact times likelihood under `SEVERITY_RUBRIC` in `scripts/review_pin.py`, which `scripts/review-dispatch.py` appends to every pass: it grades and never filters, and requires `Path:` and `Evidence:` on every `P1` and `P2`.

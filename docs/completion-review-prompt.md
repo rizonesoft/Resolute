@@ -37,7 +37,7 @@ When the review is of a TODO section, that section is stamped after its review: 
 
 ## Part 2: excellence
 
-The project must do each job better than the alternatives, not only reach parity. For this feature, name how the strongest competitor or alternative does the same job (the governing documents may name them; say which you are comparing with and what you know of its behaviour), then list each concrete way the delivered feature falls short of beating it:
+The project must do each job better than the alternatives, not only reach parity. For this feature, name the strongest product a user could pick instead on a line of its own, `COMPETITOR: <product and version>`, or `COMPETITOR: none, <why>` only where no user or program meets the result (the governing documents may name one; never the approved design, a reference picture, a library or an earlier version of this project), say what you know of how it does the same job, then list each concrete way the delivered feature falls short of beating it:
 
 - Speed: time to first result, time on a large or damaged file, work done on the UI thread.
 - Steps: clicks, keystrokes and dialogs for the common case, counted against the competitor's.
@@ -46,7 +46,7 @@ The project must do each job better than the alternatives, not only reach parity
 - Accessibility: keyboard paths, screen-reader names and order, contrast, scaling, reduced motion.
 - Polish: wording, feedback while it runs, consistency with the rest of the project.
 
-Give each shortfall a measurable target where you can (a time, a step count, a golden image) and mark it `in-scope` (it fits the section's designed surface and behaviour, so the section builds it now) or `out-of-scope` (it needs a new section, or a design change first because it changes the designed surface). Never propose weakening an improvement that is already decided.
+Give each shortfall a measurable target where you can (a time, a step count, a golden image) and mark it `in-scope` (it fits the section's designed surface and behaviour, so the section builds it now) or `out-of-scope` (it needs a new section, or a design change first because it changes the designed surface). Grade a shortfall `P3` unless the section's own promise fails. Never propose weakening an improvement that is already decided.
 
 ## Reply format
 

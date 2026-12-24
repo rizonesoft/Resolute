@@ -2,11 +2,11 @@
   "files": {
     ".agents/skills/independent-review/SKILL.md": {
       "kit": "reviewer",
-      "sha256": "c65b39005b3f0045bd00c652aef393bdc1570aca0b073fefcac007d75cc894fc"
+      "sha256": "deee45aeafa0f4259b3627a096a1b6c3a49106b299bbe2396eb217a590157e4b"
     },
     ".claude/skills/independent-review/SKILL.md": {
       "kit": "reviewer",
-      "sha256": "73273274648c7d7f97b4a81d6ea7698835bc2eb54ef66d21887dda14d1c50abb"
+      "sha256": "45506d4f055087360b811ebc1d425fac39f23545120f930f8a941d204d68fff8"
     },
     ".codex/skills/add-todo/agents/openai.yaml": {
       "kit": "todo",
@@ -22,7 +22,7 @@
     },
     ".codex/skills/independent-review/SKILL.md": {
       "kit": "reviewer",
-      "sha256": "73273274648c7d7f97b4a81d6ea7698835bc2eb54ef66d21887dda14d1c50abb"
+      "sha256": "45506d4f055087360b811ebc1d425fac39f23545120f930f8a941d204d68fff8"
     },
     ".codex/skills/independent-review/agents/openai.yaml": {
       "kit": "reviewer",
@@ -50,11 +50,11 @@
     },
     ".conclave/reviewers.toml": {
       "kit": "reviewer",
-      "sha256": "2e70bd0e31192550125f73d311b6a2275a1f72de77c09068335a017116ae54f1"
+      "sha256": "598b32558fa02f5604bd60e34b05d83c6ac3997283ce94683257ff4c4b4b3e16"
     },
     "docs/completion-review-prompt.md": {
       "kit": "reviewer",
-      "sha256": "9e4b575e6d2f79e92158bdb48b60ef5a8e4512446b6791b34d306d732cd2f814"
+      "sha256": "679701b4a3a6fa7bcad42d46b361c285c344f4b1dec6ebea4dc0ae98740dee21"
     },
     "docs/design-check-prompt.md": {
       "kit": "todo",
@@ -62,11 +62,11 @@
     },
     "docs/plan-review-prompt.md": {
       "kit": "reviewer",
-      "sha256": "610a50d58260f61806ce085190443567639332004ffb2f1bc016c783e60b6f0d"
+      "sha256": "a1e9f738a108d3d741ca32510fcb84dc84d2d931343f85f09f7ba4bfeabc579a"
     },
     "docs/reconciliation-review-prompt.md": {
       "kit": "reviewer",
-      "sha256": "2e4c61c35ffbcbe9c4b6217bd3b8169722247498434fd0b6fcaad54c3b0015b9"
+      "sha256": "34de37342047c67392e949da65be7a953fe707dc740a6fd3354791f351b3949e"
     },
     "docs/review-round-prompt.md": {
       "kit": "reviewer",
@@ -106,7 +106,7 @@
     },
     "scripts/review-dispatch.py": {
       "kit": "reviewer",
-      "sha256": "87139dc4d7bf697ac54bf541e2d27b11efe89cb442be27bab2608437d2d20ba4"
+      "sha256": "5f23d91e1fb30f8bc2e6976c8c3fee3601e71c28851bab6979b38ed92acb3d62"
     },
     "scripts/review-prompt.py": {
       "kit": "reviewer",
@@ -118,7 +118,7 @@
     },
     "scripts/review_pin.py": {
       "kit": "reviewer",
-      "sha256": "69fbeceb76dc9116e56d9a1dd7401c348c9d1bac9e86615130de3eeddb2e50af"
+      "sha256": "f245e1d7da34b7a7b5efdfddf71f4a2520bee54dc9885a935f18bd6ff141a986"
     },
     "scripts/tests/test_review_census.py": {
       "kit": "reviewer",
@@ -134,7 +134,7 @@
     },
     "scripts/tests/test_review_pin.py": {
       "kit": "reviewer",
-      "sha256": "1efc7586e4284d4df5455fddba960e166353f78941e7f0f31173c120df2cb3e6"
+      "sha256": "cd8f74ac460975fc9806cfe54b4436d694b845e679ec7df345003f144880994f"
     },
     "scripts/tests/test_review_prompt.py": {
       "kit": "reviewer",
@@ -142,7 +142,7 @@
     },
     "scripts/tests/test_three_pass.py": {
       "kit": "reviewer",
-      "sha256": "13daa2377cb5e7095a248fae2cdbc14605b64364d9e582be1707da8564dc80cb"
+      "sha256": "d1346cbd3a62b427fb78e91fdd2162fc3ef6a6de2d5683f5ae1a8ed7abf6cd99"
     },
     "scripts/tests/test_writer_scorecard.py": {
       "kit": "reviewer",
@@ -173,7 +173,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "521025100695d532e765bcd72545c0fe3b7469ce"
+      "sdk_commit": "efcd76091c2bf1e1407573a91f3015bfd5ed6e95"
     },
     "todo": {
       "agents": [

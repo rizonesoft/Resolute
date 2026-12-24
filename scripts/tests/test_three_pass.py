@@ -327,6 +327,26 @@ class Chain(ThreePass):
         self.assertEqual((data["passes_spent"], data["completion"]["candidate"]), (5, restored))
         self.assertTrue(graph.graph(self.repo)["D00 T01 §1"].done)
 
+    def test_a_repair_after_a_complete_pass_takes_one_more_reconciliation(self):
+        # Impossible Fonts D02 T02 §2, 2026-12-19: the build of the reviewed commit was red and its repair could not be
+        # reviewed. The todo kit's rule decides (`work_changed`), so its library is beside the dispatcher.
+        library = SCRIPTS_DIR / "lib/todo_graph.py"
+        if not library.is_file():
+            library = SCRIPTS_DIR.parent.parent.parent / "todo/templates/scripts/lib/todo_graph.py"
+        if not library.is_file():
+            self.skipTest("the todo kit's scripts/lib/todo_graph.py is not beside this reviewer kit")
+        (self.repo / "scripts/lib").mkdir(exist_ok=True)
+        shutil.copy(library, self.repo / "scripts/lib/todo_graph.py")
+        self.base = self.commit("section", {"todo/00-core/TODO-01-core.md": TODO_FILE.format(how="a mutation fails it")})
+        built = self.to_completion(top="none", gaps=False)
+        self.refused("reconciliation", built, "a complete one after which the work changed")
+        noted = self.commit("a note", {"todo/00-core/notes.md": "a note\n"})
+        self.refused("reconciliation", noted, "a complete one after which the work changed")
+        repaired = self.commit("repair of a red build", {"src/app/a.py": "x = 2\n"})
+        self.ok("reconciliation", repaired)
+        self.refused("reconciliation", repaired, "already returned complete")
+        self.ok("reconciliation", self.commit("another repair", {"src/app/a.py": "x = 3\n"}))
+
     def test_a_below_blocking_reconciliation_on_a_changed_contract_takes_another(self):
         # D00 T04 §1, 2026-11-26: a reconciliation ended with P3 gaps (below blocking = ["P1", "P2"]) on a
         # candidate whose section contract had changed since the failed completion; `stamp` refused `:filed` and

@@ -2587,21 +2587,41 @@ def section_ref(record_path):
     return f"D{m[1]} T{m[2]} §{m[3]}" if m else None
 
 
+def _todo_library():
+    """The todo kit's library beside this script, or None. What it raises while it loads is the caller's to handle."""
+    path = ROOT / "scripts" / "lib" / "todo_graph.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_dispatch_todo_graph", path)
+    module = importlib.util.module_from_spec(spec)
+    # Registered before it runs: its dataclasses look their module up there while being defined.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def work_changed(before, after):
+    """Whether the work changed after a pass that ended complete on `before`, by the todo kit's own rule, which `stamp`
+    applies too. False when that library is missing, older than the rule, or cannot answer."""
+    if not after or before == after:
+        return False
+    try:
+        rule = getattr(_todo_library(), "work_changed", None)
+        return rule is not None and rule(ROOT, before, after)
+    except (ValueError, OSError, ImportError, SyntaxError):
+        return False
+
+
 def contract_changed(record_path, before, after):
     """Whether a reconciliation that ended complete on `after` leaves the chain unsettled, by the todo kit's own rule
     (`reconciliation_settles`, which `stamp` applies too): its candidate's section contract differs from the failed
     completion's on `before`. False when the todo kit's library is not beside this script or cannot answer: then
     nothing here knows the section."""
-    path = ROOT / "scripts" / "lib" / "todo_graph.py"
     ref = section_ref(record_path)
-    if ref is None or not path.is_file():
+    if ref is None:
         return False
     try:
-        spec = importlib.util.spec_from_file_location("_dispatch_todo_graph", path)
-        module = importlib.util.module_from_spec(spec)
-        # Registered before it runs: its dataclasses look their module up there while being defined.
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+        module = _todo_library()
         settles = getattr(module, "reconciliation_settles", None)
         if settles is not None:
             return not settles(ROOT, ref, before, after)
@@ -2702,9 +2722,14 @@ def check_three_pass_order(kind, record_path, candidate, schedule):
         if rounds[0]["candidate"] is None or not descends(rounds[0]["candidate"], candidate):
             raise Refused(f"the completion's candidate does not descend from the round's {rounds[0]['candidate']}")
     elif kind == "reconciliation":
-        if len(rounds) != 1 or len(completions) != 1 or not ended_gaps(completions[0]):
+        if len(rounds) != 1 or len(completions) != 1:
             raise Refused("a reconciliation follows one round and a completion review that returned gaps")
         chain = [completions[0], *reconciled]
+        # A pass that ended complete before the work changed again (the repair of a red build) never read that change.
+        repaired = not ended_gaps(chain[-1]) and work_changed(chain[-1]["candidate"], candidate)
+        if len(chain) == 1 and not ended_gaps(chain[0]) and not repaired:
+            raise Refused("a reconciliation follows one round and a completion review that returned gaps, or a complete "
+                          "one after which the work changed: this candidate changes nothing outside todo/ and the findings")
         worst = [declared_highest(e["review"]) for e in chain]
         below = "blocking" in schedule and not review_pin.blocks(schedule, worst[-1])
         # A reconciliation that ended complete (or below the pin's blocking levels, which would otherwise end
@@ -2712,16 +2737,21 @@ def check_three_pass_order(kind, record_path, candidate, schedule):
         # (`stamp` compares the two), so it settles nothing: the section takes another reconciliation, on a
         # candidate that restores the contract. Without this a section would be stuck for good (D07 T02 §1,
         # 2026-11-17; D00 T04 §1, 2026-11-26).
-        unsettled = len(chain) > 1 and (not ended_gaps(chain[-1]) or below) and contract_changed(
-            record_path, completions[0]["candidate"], chain[-1]["candidate"])
+        unsettled = repaired or (len(chain) > 1 and (not ended_gaps(chain[-1]) or below) and contract_changed(
+            record_path, completions[0]["candidate"], chain[-1]["candidate"]))
         if not ended_gaps(chain[-1]) and not unsettled:
-            raise Refused("the section's reconciliation already returned complete; it needs no further pass")
+            raise Refused("the section's reconciliation already returned complete; it needs no further pass, unless a "
+                          "commit after it changes the work (a file outside todo/ and the findings)")
         # Only a pin that names its blocking levels ends the loop this way; without the key every gap is repaired.
         if below and not unsettled:
             raise Refused(f"the last pass's worst finding is {worst[-1]}, below the pin's blocking levels "
                           f"({', '.join(schedule['blocking'])}): file its findings and stamp; it takes no further pass")
         cap, ships = review_pin.section_cap(schedule, current_schedule(candidate))
         if len(plans) + len(rounds) + len(chain) >= cap:
+            if ships and repaired:
+                raise Refused(f"the section has spent its {cap} review passes (pass_cap) and ships (at_cap): name the "
+                              f"change made after the last pass on an '- Implemented:' line, rerun the gates, and stamp "
+                              f"it capped")
             if ships and unsettled:
                 raise Refused(f"the section has spent its {cap} review passes (pass_cap) and ships (at_cap): restore "
                               f"the section text the failed completion reviewed, rerun the gates, and stamp it capped")

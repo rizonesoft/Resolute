@@ -543,6 +543,17 @@ class ThreePass(Cases):
         bare = review_pin.lens_block({"position": None, "effort": None, "lenses": ["plan"], "escalated": False})
         self.assertIn("This pass has these lenses.", bare)
 
+    def test_the_excellence_lens_owes_the_competitor_it_compared_with(self):
+        # 2026-12-24: 748 completion reviews, 172 with a competitor named, because no lens asked and the block says "only".
+        lenses = ["record", "excellence"]
+        reply = "LENS record: clean\nLENS excellence: clean\nHIGHEST: none\nCOMPLETION: complete"
+        self.assertEqual(review_pin.missing_lens_verdicts(lenses, reply), ["excellence"])
+        for line in ("COMPETITOR:", "**COMPETITOR:**", "`COMPETITOR:`", "COMPETITOR: none", "`COMPETITOR: none.`"):
+            self.assertEqual(review_pin.missing_lens_verdicts(lenses, f"{line}\n{reply}"), ["excellence"], line)
+        for line in ("COMPETITOR: Good Sudoku 1.9", "`COMPETITOR: none, a build rule`", "**COMPETITOR:** Adobe Fonts",
+                     "  COMPETITOR: Nonesuch 2"):
+            self.assertEqual(review_pin.missing_lens_verdicts(lenses, f"{line}\n{reply}"), [], line)
+
     def test_a_reply_owes_one_verdict_line_per_lens(self):
         lenses = ["adversarial", "integration", "quality"]
         reply = "1. P2 a.py:3 breaks\nLENS adversarial: findings\n`LENS integration: clean`\n  LENS quality: clean  \n" \

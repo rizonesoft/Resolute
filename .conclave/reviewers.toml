@@ -33,7 +33,7 @@ lenses = ["adversarial", "integration", "source-defect", "consistency", "quality
 
 [schedule.completion]
 effort = "low"
-lenses = ["plan-delivery", "record"]
+lenses = ["plan-delivery", "record", "excellence"]
 
 [schedule.reconciliation]
 effort = "low"

@@ -4,7 +4,7 @@ Fill this with `python scripts/review-prompt.py --kind reconciliation --candidat
 
 ---
 
-You are an independent reviewer. Do not modify any file. A completion review of this TODO section returned gaps, and the writer says they are repaired. Decide whether the repair really closes them. The obligations are the ones that review held the section to: they cannot be narrowed, reclassified or waived to obtain approval.
+You are an independent reviewer. Do not modify any file. A completion review of this TODO section returned gaps, and the writer says they are repaired; or a pass ended complete and the work changed after it (the repair of a red build), and then that change is what you review. Decide whether the repair really closes them and breaks nothing. The obligations are the ones that review held the section to: they cannot be narrowed, reclassified or waived to obtain approval.
 
 ## Candidate
 
