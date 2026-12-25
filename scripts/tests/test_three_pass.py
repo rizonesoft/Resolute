@@ -2726,6 +2726,10 @@ class KeptBlameTests(ThreePass):
         (self.repo / ".git/ignored").write_text(changed + "\n", encoding="utf-8")
         self.git("config", "blame.ignoreRevsFile", ".git/ignored")  # a person's own blame settings change no answer
         self.assertEqual(m._blame_file_lines(self.repo, changed, "own.txt"), {1: changed})
+        self.git("config", "--unset", "blame.ignoreRevsFile")
+        (self.repo.parent / "person").write_text("[blame]\n\tignoreRevsFile = .git-blame-ignore-revs\n", encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(self.repo.parent / "person")}):  # and this repository has no such file
+            self.assertEqual(m._ask_blame(self.repo, changed, "own.txt"), {1: changed})
         tree = self.repo.parent / "tree"
         self.git("worktree", "add", "-q", "--detach", str(tree))
         self.assertEqual(self.asked(m, tree, candidate, name), (first, 0))  # a worktree shares the answers
@@ -3473,6 +3477,9 @@ class ImplementedEvidenceTests(ThreePass):
                 res = self.refused("reconciliation", repair, needle)
                 self.assertIn("- Implemented: gap <N>, <what>, in <sha> at <file:line>; <check> -> <result>", res.stderr)
                 self.assertEqual(len(self.calls()), base_calls)
+
+        # `Ed25519` is seven letters and digits, and no commit (Updates, 2026-12-25).
+        self.assertEqual(self.module()._extract_implemented_shas(f"checks the Ed25519 signature in {repair}", repo_root=self.repo)[::2], ([repair], []))
 
         # Following the advertised diagnostic format (including adding description after gap 1, bare marker with
         # continuation, and 0 failed / exit 0) clears the refusal.

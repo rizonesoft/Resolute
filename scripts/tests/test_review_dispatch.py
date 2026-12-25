@@ -860,6 +860,17 @@ class Dispatch(Harness):
         self.assertRegex(text, r"\n- Digest: [0-9a-f]{16}\n")
         self.assertEqual(len(module.read_rounds(text)), 1)
         self.assertIsNone(module.read_rounds(text.replace("needs-attention", "approve")))
+        typed = text.replace("- Lines: ", "- Type: adversarial\n- Lines: ")  # Office's rounds of November 2026 name their type
+        self.assertEqual(module.read_rounds(typed)[0]["type"], "adversarial")
+        self.assertIsNone(module.read_rounds(typed.replace("- Type: adversarial", "- Type: adversarial\n- Type: adversarial")))
+        # Resolute's, Steward's and Gluon's name the attempt; a pass that returned nothing stays one that does not count.
+        attempt = "- Policy: " + "a" * 40 + "\n- Execution: empty\n- Attempt reviewer: astra\n- Attempt model: gpt-6-astra\n- Attempt cli: codex\n"
+        self.assertEqual(module.read_rounds(text.replace("- Lines: ", attempt + "- Lines: "))[0]["attempt_model"], "gpt-6-astra")
+        plan = self.repo / "docs/reviews/p.md"
+        module.record_completion(plan, {**self.RESULT, "reviewer": None, "review": "Nothing."}, "2026-11-05T00:00:00Z", "b" * 40, "plan")
+        entry = module.read_plans(plan.read_bytes().decode("utf-8").replace("- Lines: ", attempt + "- Lines: "))[0]
+        self.assertEqual(entry["execution"], "empty")
+        self.assertFalse(module.returned_one_pass(entry, "plan"))
         # A CRLF checkout of the same file still reads, and its digest still matches.
         self.assertEqual(len(module.read_rounds(text.replace("\n", "\r\n"))), 1)
 

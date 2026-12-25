@@ -715,14 +715,18 @@ def atomic_write(path, text):
 # past Python's digit limit raises). A review is at most MAX_OUTPUT_BYTES, so it has at most MAX_OUTPUT_BYTES + 1 lines,
 # and the count's width follows from that: whatever `record` writes, the reader reads.
 ROUND_HEADING = re.compile(r"^## Round ([0-9]{1,6}): (none|([a-z0-9][a-z0-9-]*) \(`([^`]+)` via `([a-z]+)`\))$")
-ROUND_LINE = re.compile(r"^- (Writer|Writer model|Run|Candidate|Effort|Lenses|Lines|Digest|Skipped): (\S.*)$")
+# Fields that projects' own dispatchers of November 2026 wrote before they took this one: read as they stand, at most
+# once each, never written and never what makes a pass count. Without them those files take no further round.
+FORMER = "Type|Policy|Execution|Attempt reviewer|Attempt model|Attempt cli"
+FORMER_KEYS = {name.lower().replace(" ", "_") for name in FORMER.split("|")}
+ROUND_LINE = re.compile(rf"^- (Writer|Writer model|Run|Candidate|Effort|Lenses|Lines|Digest|Skipped|{FORMER}): (\S.*)$")
 # The one-pass completion review, recorded beside the rounds and never counted as one. It always carries Lines, Digest
 # and the Candidate commit it reviewed; the writer's notes after it (its `- Filed:` lines) run to the next `## ` line.
 COMPLETION_HEADING = re.compile(r"^## Completion review: (none|([a-z0-9][a-z0-9-]*) \(`([^`]+)` via `([a-z]+)`\))$")
 PLAN_HEADING = re.compile(r"^## Plan review: (none|([a-z0-9][a-z0-9-]*) \(`([^`]+)` via `([a-z]+)`\))$")
 RECONCILIATION_HEADING = re.compile(
     r"^## Reconciliation review: (none|([a-z0-9][a-z0-9-]*) \(`([^`]+)` via `([a-z]+)`\))$")
-COMPLETION_LINE = re.compile(r"^- (Writer|Writer model|Run|Candidate|Effort|Lenses|Lines|Digest|Skipped): (\S.*)$")
+COMPLETION_LINE = re.compile(rf"^- (Writer|Writer model|Run|Candidate|Effort|Lenses|Lines|Digest|Skipped|{FORMER}): (\S.*)$")
 WRITER_MODEL_ENV = "CONCLAVE_WRITER_MODEL"
 WRITER_MODEL = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}\Z")
 WRITER_MODEL_CONTEXT_SUFFIX = re.compile(r"\[[0-9]+[kKmM]\]\Z")
@@ -937,6 +941,10 @@ def _read_findings(text):
                 if sealed is not None or not DIGEST.fullmatch(value):
                     return None, head
                 sealed = value
+            elif key in FORMER_KEYS:
+                if key in entry:
+                    return None, head
+                entry[key] = value
             elif entry[key] is not None or (key == "candidate" and not CANDIDATE.fullmatch(value)):
                 return None, head
             elif key == "writer_model":
@@ -1703,13 +1711,13 @@ def _item_citations(item):
     return _parse_item_citations(item)[0]
 
 
-def _git_in(repo_root, *args, timeout=15):
+def _git_in(repo_root, *args, timeout=15, env=None):
     if any("\x00" in str(a) for a in args):
         return None
     try:
         return subprocess.run(
             ["git", *args], cwd=repo_root, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=timeout,
+            encoding="utf-8", errors="replace", timeout=timeout, env=env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -1914,8 +1922,11 @@ def _blame_file_lines(repo_root, candidate, rel_path):
 
 def _ask_blame(repo_root, candidate, rel_path):
     # One answer for a commit on every machine: no replaced commits, and none of a person's own blame settings.
-    done = _git_in(repo_root, "--no-replace-objects", "-c", "diff.algorithm=default", "blame",
-                   "--ignore-revs-file", "", "--no-textconv", "--porcelain", candidate, "--", rel_path)
+    look = ("--no-replace-objects", "-c", "diff.algorithm=default", "blame",
+            "--ignore-revs-file", "", "--no-textconv", "--porcelain", candidate, "--", rel_path)
+    done = _git_in(repo_root, *look)
+    if done and done.returncode:  # a person's blame.ignoreRevsFile that this repository lacks stops git altogether
+        done = _git_in(repo_root, *look, env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull})
     lines_map = {}
     if done and done.returncode == 0 and done.stdout:
         expect_header = True
@@ -3378,7 +3389,7 @@ def _extract_exit_statuses(result_clean):
 _GAP_PREFIX_RE = re.compile(r"\b(?:gaps?|findings?)\s+#?\d+\b|#\d+\b", re.IGNORECASE)
 _STRUCTURAL_WORD_RE = re.compile(r"^(?:in|at|on|and|to|of|for)$", re.IGNORECASE)
 _NON_PATH_LABELS = frozenset({"gap", "finding", "note", "line", "step", "pass", "round", "exit", "rc", "status", "code", "http", "https", "mailto", "urn"})
-_HEX_ENGLISH_WORDS = frozenset({"acceded", "defaced", "effaced", "facaded"})
+_HEX_ENGLISH_WORDS = frozenset({"acceded", "defaced", "ed25519", "effaced", "facaded"})  # ed25519: the signature
 _FILE_LINE_TOKEN_RE = re.compile(r"(?:^|(?<=[\s,;`'\"(\[]))([^\s,;`'\"()\[\]]+):(-?\d+)(?=$|[\s,.;:`'\")\]])")
 _MALFORMED_FILE_LINE_RE = re.compile(r"(?:^|(?<=[\s,;`'\"(\[]))([^\s,;`'\"()\[\]]+):(-?\d+[A-Za-z_][^\s,.;:`'\")\]]*)(?=$|[\s,.;:`'\")\]])")
 
