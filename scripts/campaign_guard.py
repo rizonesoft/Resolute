@@ -37,6 +37,7 @@ import hashlib
 import json
 import os
 import queue
+import math
 import re
 import shutil
 import signal
@@ -57,6 +58,8 @@ MAX_BLOCKS_WITHOUT_PROGRESS = 3
 # Heartbeat resumptions in a row with no tree change that count one stall trip (`heartbeat-still`): at one heartbeat
 # every 5 minutes, about 30 minutes of resuming with nothing done; the second trip ends the run.
 MAX_HEARTBEAT_STILLS = 6
+# Maximum minutes an unchanged fingerprint may hold `hb_still` while a session-owned background task is RUNNING.
+MAX_BACKGROUND_HOLD_MINUTES = 120
 SCOPES = ("plan", "phase")
 # Claude Code stops a Stop hook at the timeout .claude/settings.json gives it (60 seconds) and treats that as a
 # non-blocking error, so the hook keeps its own deadline well inside it and still has time to record a failure.
@@ -168,6 +171,21 @@ def _read_state(root: str) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
+def _read_state_strict(root: str) -> dict:
+    """Read campaign state, distinguishing a missing initial file from an I/O or JSON error."""
+    _, state_path = _paths(root)
+    try:
+        with open(state_path, encoding="utf-8-sig") as fh:
+            doc = json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise GuardError(f"cannot read campaign state {state_path}: {exc}") from None
+    if not isinstance(doc, dict):
+        raise GuardError(f"campaign state {state_path} is not a JSON object")
+    return doc
+
+
 def mint_generation() -> str:
     """A fresh generation: the heartbeat prompt carries it, so a replaced job in the same session knows it is obsolete."""
     return uuid.uuid4().hex[:12]
@@ -248,6 +266,22 @@ def _acquire_locked(root: str, session: str, phase: int | None, run_file: str, c
             os.unlink(state_path)  # a fresh or handed-over run starts a fresh breaker
         except FileNotFoundError:
             pass
+    # Only clear a prior end record that this run actually supersedes (same session or launch_tag, different run_id):
+    # another session's end record or a matching interrupted-end run_id stays intact, and a best-effort unlink error
+    # never turns an already-committed guard acquisition into a CLI failure.
+    ended_path = os.path.join(os.path.dirname(guard), ENDED_FILE)
+    try:
+        with open(ended_path, encoding="utf-8") as fh:
+            prior_end = json.load(fh)
+    except (OSError, ValueError):
+        prior_end = None
+    if isinstance(prior_end, dict):
+        same_owner = prior_end.get("session_id") == session or bool(tag and prior_end.get("launch_tag") == tag)
+        if same_owner and prior_end.get("run_id") != doc["run_id"]:
+            try:
+                os.unlink(ended_path)
+            except OSError:
+                pass
     return (f"acquire: guard {what} for session {session} (phase {phase}, scope {doc['scope']}, {run_file}, "
             f"job {cron_id}, generation {doc['generation']}, run {doc['run_id']})")
 
@@ -287,14 +321,14 @@ def _run_tree(argv: list, cwd: str, timeout: float) -> tuple[int, str, str] | No
     return proc.returncode, out, err
 
 
-def ready_rows(root: str, timeout: float = 300.0, phase: int | None = None) -> tuple[int | None, str]:
-    """How many rows `query ready` offers, and the first one, or (None, "") when the query cannot be read.
+def _phase_order(phase: int) -> tuple[int, int]:
+    """Match todo_graph.py's phase ordering: manual phase 99 sorts last, all others ascending."""
+    return (1 if phase == 99 else 0, phase)
 
-    The SDK's todo-graph prints a JSON list of ready rows; a graph that prints a `N runnable now` summary (Isotone's)
-    is read by that line instead. With `phase`, only that phase's rows count. The text summary does not say which
-    phase a row is in, so for a phase it is unknown (None, ""): a phase run then ends on its own closeout or park
-    marker, never on another phase's count, and is never pointed at another phase's row.
-    """
+
+def _ready_rows_info(root: str, timeout: float = 300.0,
+                     phase: int | None = None) -> tuple[int | None, str, int | None]:
+    """Return `(count, first_label, first_phase)` from `query ready --have auto`."""
     # The session's own set (`--have auto`, D03 T01 §10): a row needing a host this session lacks is not runnable
     # here, so it never holds the turn open. A graph without the flag (an older kit, Isotone's) is asked without it.
     done = None
@@ -302,11 +336,11 @@ def ready_rows(root: str, timeout: float = 300.0, phase: int | None = None) -> t
         done = _run_tree([sys.executable, os.path.join(root, "scripts", "todo-graph.py"), "query", "ready", *extra],
                          root, max(timeout, 1.0))
         if done is None:
-            return None, ""
+            return None, "", None
         if done[0] == 0 or "--have" not in done[2]:
             break
     if done[0] != 0:
-        return None, ""
+        return None, "", None
     out = done[1].strip()
     try:
         rows = json.loads(out)
@@ -317,23 +351,36 @@ def ready_rows(root: str, timeout: float = 300.0, phase: int | None = None) -> t
             rows = [r for r in rows if isinstance(r, dict) and r.get("phase") == phase]
         first = rows[0] if rows else {}
         label = f"{first.get('ref', '')}  {first.get('title', '')}".strip() if isinstance(first, dict) else ""
-        return len(rows), label
+        first_phase = first.get("phase") if isinstance(first, dict) and isinstance(first.get("phase"), int) and not isinstance(first.get("phase"), bool) else None
+        return len(rows), label, first_phase
     counts = re.findall(r"(\d+) runnable now", out)
     if not counts or phase is not None:
-        return None, ""
+        return None, "", None
     lines = [ln.strip() for ln in out.splitlines() if ln.strip() and "runnable now" not in ln]
-    return int(counts[-1]), (lines[0] if lines else "")
+    return int(counts[-1]), (lines[0] if lines else ""), None
+
+
+def ready_rows(root: str, timeout: float = 300.0, phase: int | None = None) -> tuple[int | None, str]:
+    """How many rows `query ready` offers, and the first one, or (None, "") when the query cannot be read.
+
+    The SDK's todo-graph prints a JSON list of ready rows; a graph that prints a `N runnable now` summary (Isotone's)
+    is read by that line instead. With `phase`, only that phase's rows count. The text summary does not say which
+    phase a row is in, so for a phase it is unknown (None, ""): a phase run then ends on its own closeout or park
+    marker, never on another phase's count, and is never pointed at another phase's row.
+    """
+    count, label, _ = _ready_rows_info(root, timeout=timeout, phase=phase)
+    return count, label
 
 
 def open_rows(root: str, timeout: float = 300.0) -> int | None:
-    """How many rows the plan still has open (not stamped), from `query stats`, or None when it cannot be read. A plan
+    """How many rows the plan still has open (not stamped or withdrawn), from `query stats`, or None when it cannot be read. A plan
     with nothing ready can still hold blocked rows: that is a park, not a finished plan."""
     try:
         proc = subprocess.run([sys.executable, os.path.join(root, "scripts", "todo-graph.py"), "query", "stats"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=root,
                               timeout=max(timeout, 1.0))
         stats = json.loads(proc.stdout) if proc.returncode == 0 else None
-        return int(stats["total"]) - int(stats["verified"])
+        return int(stats["total"]) - int(stats["verified"]) - int(stats.get("withdrawn", 0))
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, KeyError):
         return None
 
@@ -359,10 +406,10 @@ def _run_markers_text(root: str, run_rel: str, guard: dict) -> str:
     return "\n".join(keep)
 
 
-def end(root: str, session: str, reason: str) -> str:
+def end(root: str, session: str, reason: str, run_id: str | None = None) -> str:
     """End the run on one of its end paths: check the path's marker, then delete the guard file and the state file.
     The heartbeat job lives in the session, not on disk, so the caller deletes it (`CronDelete`) and the returned line
-    names it."""
+    names it. When `run_id` is given, only a guard holding that exact run id is ended."""
     if reason not in END_REASONS:
         raise GuardError(f"reason {reason!r} is not one of {', '.join(END_REASONS)}")
     if not session:
@@ -371,16 +418,19 @@ def end(root: str, session: str, reason: str) -> str:
     ready = ready_rows(root)[0] if reason == "plan-done" else None
     still_open = open_rows(root) if reason == "plan-done" else None
     with _Lock(root):
-        return _end_locked(root, session, reason, ready, still_open)
+        return _end_locked(root, session, reason, ready, still_open, run_id=run_id)
 
 
-def _end_locked(root: str, session: str, reason: str, ready: int | None, still_open: int | None = None) -> str:
+def _end_locked(root: str, session: str, reason: str, ready: int | None, still_open: int | None = None,
+                run_id: str | None = None) -> str:
     guard_path, state_path = _paths(root)
     guard = read_guard(root)
     if guard is None:
         raise GuardError("no guard file: the run is already over")
     if str(guard.get("session_id", "")) != session:
         raise GuardError(f"the guard belongs to session {guard.get('session_id')}, not {session}")
+    if run_id and guard.get("run_id") != run_id:
+        raise GuardError(f"the guard belongs to run {guard.get('run_id')}, not {run_id}")
     run_rel = str(guard.get("run_file", ""))
     text = _run_markers_text(root, run_rel, guard)
     rid = guard.get("run_id")
@@ -394,7 +444,7 @@ def _end_locked(root: str, session: str, reason: str, ready: int | None, still_o
     if reason == "plan-done" and ready != 0:
         raise GuardError(f"plan-done needs nothing runnable; query ready reads {ready}")
     if reason == "plan-done" and still_open != 0:
-        raise GuardError(f"plan-done needs every row stamped; {still_open} still open, so end with a park")
+        raise GuardError(f"plan-done needs every row stamped or withdrawn; {still_open} still open, so end with a park")
     if reason == "stall":
         try:
             trips = int(_read_state(root).get("trips", 0))
@@ -402,16 +452,34 @@ def _end_locked(root: str, session: str, reason: str, ready: int | None, still_o
             trips = 0
         if trips < 2:
             raise GuardError(f"stall needs a state file with trips of 2 or more; it reads {trips}")
-    # The guard goes first, so the run is over the moment anything is written: an end interrupted after this leaves no
-    # guard (the heartbeat finds none and deletes itself, the Stop hook lets the turn end), never a live guard that a
-    # heartbeat would resume beside a recorded cancellation.
+    # The end record and guard removal go before pending-cancel.json, so a crash after the end record is written errs
+    # toward "this run is over" and never leaves a live guard beside a recorded cancellation.
     jobs = [j for j in _pending_jobs(root) if j.get("cron_id") != guard.get("cron_id")]
     # The durable record of how the run ended, for the unattended kit's heartbeat, which polls and so can miss a guard
     # held and released between two ticks. Written before the guard goes, so an end interrupted here errs toward
-    # "this run is over", which never revives a run its agent ended.
-    _write_json(os.path.join(os.path.dirname(guard_path), ENDED_FILE),
-                {"run_id": guard.get("run_id"), "session_id": guard.get("session_id"),
-                 "launch_tag": guard.get("launch_tag"), "reason": reason, "at": _utc_now()})
+    # "this run is over", which never revives a run its agent ended. When a cleanup caller finishes an already
+    # interrupted end of this exact guard with operator-stop, preserve the agent's original end record under the lock.
+    ended_path = os.path.join(os.path.dirname(guard_path), ENDED_FILE)
+    preserve_end = False
+    if reason == "operator-stop" and guard.get("run_id"):
+        try:
+            with open(ended_path, encoding="utf-8") as fh:
+                prior_end = json.load(fh)
+        except FileNotFoundError:
+            prior_end = None
+        except OSError as exc:
+            raise GuardError(f"could not read {ended_path} to check prior end record: {exc}")
+        except ValueError:
+            prior_end = None
+        preserve_end = (isinstance(prior_end, dict)
+                        and prior_end.get("run_id") == guard.get("run_id")
+                        and str(prior_end.get("session_id", "")) == str(guard.get("session_id", ""))
+                        and prior_end.get("launch_tag") == guard.get("launch_tag")
+                        and prior_end.get("reason") in END_REASONS)
+    if not preserve_end:
+        _write_json(ended_path,
+                    {"run_id": guard.get("run_id"), "session_id": guard.get("session_id"),
+                     "launch_tag": guard.get("launch_tag"), "reason": reason, "at": _utc_now()})
     try:
         os.unlink(guard_path)
     except FileNotFoundError:
@@ -824,10 +892,11 @@ def stop_decision(root: str, session: str) -> dict | None:
             return None
     deadline = time.monotonic() + _env_int("CAMPAIGN_HOOK_BUDGET_SECONDS", int(HOOK_BUDGET_SECONDS))
     phase_only = guard.get("scope") == "phase"
-    ready, next_row = ready_rows(root, timeout=_remaining(deadline) / 2,
-                                 phase=guard.get("phase") if phase_only else None)
+    ready, next_row, next_phase = _ready_rows_info(root, timeout=_remaining(deadline) / 2,
+                                                   phase=guard.get("phase") if phase_only else None)
     if ready == 0:
-        return None  # nothing runnable here: blocking cannot produce work that does not exist
+        # Nothing locally runnable: allow the turn to end so genuine parks are never held open by external inbox items.
+        return None
     print_ = fingerprint(root, run_rel, run_text, deadline)
     _, state_path = _paths(root)
     with _Lock(root, wait=_env_int("CAMPAIGN_LOCK_WAIT_MS", 5000) / 1000):
@@ -839,15 +908,25 @@ def stop_decision(root: str, session: str) -> dict | None:
         if not _same_run(still, guard):
             print("campaign-stop: the guard changed while this hook waited; nothing written", file=sys.stderr)
             return None
-        old = _read_state(root)
+        try:
+            old = _read_state_strict(root)
+        except GuardError as exc:
+            _record_hook_error(root, guard, str(exc))
+            print(f"campaign-stop: {exc}", file=sys.stderr)
+            return None
         state = {"fingerprint": str(old.get("fingerprint", "")), "blocks": int(old.get("blocks", 0) or 0),
                  "trips": int(old.get("trips", 0) or 0), "stalled": False,
                  "hb_still": int(old.get("hb_still", 0) or 0)}  # the heartbeat's count: one progress, two observers
         # An error the heartbeat has not acknowledged yet stays until it is (`hook-error --ack`).
         state.update({k: old[k] for k in ("hook_error", "hook_error_at") if old.get(k)})
+        for hold_key in ("bg_hold_mono_start", "bg_hold_mono_until", "bg_hold_boot_id"):
+            if hold_key in old:
+                state[hold_key] = old[hold_key]
         if state["fingerprint"] != print_:
-            # The tree moved: real progress resets both observers' counts and the trips they share.
+            # The tree moved: real progress resets both observers' counts, the trips they share, and any active-task hold.
             state.update(fingerprint=print_, blocks=0, trips=0, hb_still=0)
+            for hold_key in ("bg_hold_mono_start", "bg_hold_mono_until", "bg_hold_boot_id"):
+                state.pop(hold_key, None)
         if state["blocks"] >= MAX_BLOCKS_WITHOUT_PROGRESS:
             # Repeated pushes with no change to the tree mean the session is stuck, not idle: let it stop.
             state.update(blocks=0, trips=state["trips"] + 1, stalled=True, stalled_at=_utc_now())
@@ -865,6 +944,12 @@ def stop_decision(root: str, session: str) -> dict | None:
               f"red CI (repair it) or a status report is not a stop.")
     if next_row:
         reason += f" Next ready row: {next_row}."
+    guard_phase = guard.get("phase")
+    if (not phase_only and isinstance(next_phase, int) and isinstance(guard_phase, int)
+            and not isinstance(guard_phase, bool) and _phase_order(next_phase) < _phase_order(guard_phase)):
+        reason += (f" Earlier phase {next_phase} has a ready row while the guard is on Phase {guard_phase}: "
+                   f"re-point the guard in place to Phase {next_phase} (acquire with --phase {next_phase} "
+                   f"and its run file, never end) and take it next.")
     reason += (f" Finished means a '## Closeout{tag}' heading or a column-0 'PARKED <UTC>{tag} <reason>' line in the "
                f"run file. Escalating to the operator ends the run first: write a column-0 'PARKED <UTC>{tag} "
                f"escalation: <cause>' line, run 'python scripts/campaign_guard.py end --session {session} --reason "
@@ -873,13 +958,92 @@ def stop_decision(root: str, session: str) -> dict | None:
     return {"decision": "block", "reason": reason}
 
 
-def heartbeat_still(root: str, session: str) -> str:
+def _validate_active_task(active_task: str | None) -> str | None:
+    if active_task is None:
+        return None
+    if (not isinstance(active_task, str) or not active_task or active_task.startswith("-")
+            or any(ch.isspace() or ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F for ch in active_task)):
+        raise GuardError(
+            f"--active-task must be a non-empty single-line identifier without leading '-' or control/whitespace chars, got {active_task!r}"
+        )
+    return active_task
+
+
+def _hold_minutes_to_seconds(minutes: int, label: str) -> float:
+    try:
+        secs = float(minutes) * 60.0
+    except OverflowError:
+        raise GuardError(f"{label} is too large to represent as seconds: {minutes!r}") from None
+    if not math.isfinite(secs):
+        raise GuardError(f"{label} is too large to represent as seconds: {minutes!r}")
+    return secs
+
+
+def _resolve_hold_minutes(max_hold_minutes: int | None) -> tuple[int, float]:
+    if max_hold_minutes is not None:
+        if isinstance(max_hold_minutes, bool) or not isinstance(max_hold_minutes, int) or max_hold_minutes < 1:
+            raise GuardError(f"--max-hold-minutes must be a positive integer >= 1, got {max_hold_minutes!r}")
+        return max_hold_minutes, _hold_minutes_to_seconds(max_hold_minutes, "--max-hold-minutes")
+    raw = os.environ.get("CAMPAIGN_MAX_BACKGROUND_HOLD_MINUTES")
+    if raw is not None:
+        s = raw.strip()
+        if not s.isdigit() or int(s) < 1:
+            raise GuardError(f"CAMPAIGN_MAX_BACKGROUND_HOLD_MINUTES must be a positive integer >= 1, got {raw!r}")
+        parsed = int(s)
+        return parsed, _hold_minutes_to_seconds(parsed, "CAMPAIGN_MAX_BACKGROUND_HOLD_MINUTES")
+    return MAX_BACKGROUND_HOLD_MINUTES, float(MAX_BACKGROUND_HOLD_MINUTES) * 60.0
+
+
+def _finite_float(value) -> float | None:
+    try:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        fval = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return fval if math.isfinite(fval) else None
+
+
+def _elapsed_clock() -> float:
+    """Monotonic host elapsed clock: uses CLOCK_BOOTTIME on Linux so host suspend counts toward the ceiling,
+    falling back to time.monotonic() on platforms without CLOCK_BOOTTIME."""
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.monotonic()
+
+
+def _boot_id() -> str | None:
+    """Return a unique host boot identifier on Linux (/proc/sys/kernel/random/boot_id) and Windows (BootId)."""
+    if os.name == "nt":
+        try:
+            import winreg
+            key_path = r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters"
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
+                val, _ = winreg.QueryValueEx(key, "BootId")
+            return f"win-boot-{val}"
+        except OSError:
+            return None
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as fh:
+            val = fh.read().strip()
+        return val or None
+    except OSError:
+        return None
+
+
+def heartbeat_still(root: str, session: str, active_task: str | None = None, *,
+                    now: float | None = None, mono: float | None = None,
+                    max_hold_minutes: int | None = None) -> str:
     """One heartbeat resumption's progress accounting, for a harness whose Stop hook cannot hold the run (or a run
     the hook has let go): it compares the tree with the same `fingerprint` the Stop hook's breaker keeps, so the two
-    observers share one notion of progress and one `trips` count. A changed tree resets `blocks`, `hb_still` and
-    `trips`; MAX_HEARTBEAT_STILLS resumptions in a row with no change count one trip; the second trip ends the run
-    with reason `stall` through `end`'s own path. Source: RasterFold `scripts/campaign_guard.py:771` (b334933),
-    which kept a second fingerprint and left the ending to its heartbeat prompt."""
+    observers share one notion of progress and one `trips` count. A changed tree resets `blocks`, `hb_still`, `trips`
+    and any background-task hold expiry; MAX_HEARTBEAT_STILLS resumptions in a row with no change count one trip; the
+    second trip ends the run with reason `stall` through `end`'s own path (checked before any progress reset so late
+    output never rescues a twice-tripped run). When `active_task` is supplied for a session-owned RUNNING background
+    task, `hb_still` is held against `_elapsed_clock()` (CLOCK_BOOTTIME on Linux so suspend counts, time.monotonic()
+    otherwise) and `_boot_id()`, sampled inside the repo lock."""
+    active_task = _validate_active_task(active_task)
+    limit_min, limit_s = _resolve_hold_minutes(max_hold_minutes)
     guard = read_guard(root)
     if guard is None or not session or str(guard.get("session_id", "")) != session:
         raise GuardError("heartbeat-still needs the --session that owns a live guard")
@@ -901,14 +1065,50 @@ def heartbeat_still(root: str, session: str) -> str:
             still = None
         if not _same_run(still, guard):
             return "heartbeat-still: the guard changed while noting; nothing written"
-        state = dict(_read_state(root))
-        if str(state.get("fingerprint", "")) != print_:
-            state.update(fingerprint=print_, blocks=0, hb_still=0, trips=0, stalled=False)
-            _write_json(state_path, state)
-            return "heartbeat-still: progress (still count and trips reset)"
+        mono_now = float(mono) if mono is not None else (float(now) if now is not None else _elapsed_clock())
+        cur_boot = _boot_id()
+        state = dict(_read_state_strict(root))
         if int(state.get("trips", 0) or 0) >= 2:
             # The Stop hook counted the second trip since this heartbeat last looked: the run is stalled already.
             return "heartbeat-still: second trip (recorded by the Stop hook); " + _end_locked(root, session, "stall", None)
+        if str(state.get("fingerprint", "")) != print_:
+            state.update(fingerprint=print_, blocks=0, hb_still=0, trips=0, stalled=False)
+            for hold_key in ("bg_hold_mono_start", "bg_hold_mono_until", "bg_hold_boot_id"):
+                state.pop(hold_key, None)
+            _write_json(state_path, state)
+            return "heartbeat-still: progress (still count and trips reset)"
+        if active_task is not None:
+            dirty = False
+            if "bg_hold_mono_until" not in state:
+                hold_until = mono_now + limit_s
+                state["bg_hold_mono_start"] = mono_now
+                state["bg_hold_mono_until"] = hold_until
+                if cur_boot is not None:
+                    state["bg_hold_boot_id"] = cur_boot
+                dirty = True
+            else:
+                f_until = _finite_float(state["bg_hold_mono_until"])
+                f_start = _finite_float(state.get("bg_hold_mono_start"))
+                stored_boot = state.get("bg_hold_boot_id")
+                boot_changed = (stored_boot is not None and stored_boot != cur_boot)
+                if (f_until is None or f_start is None or mono_now < f_start
+                        or f_until > mono_now + limit_s or boot_changed):
+                    # Corrupt value, host reboot (changed boot_id or reset uptime), or smaller override: expire conservatively.
+                    hold_until = mono_now
+                    state["bg_hold_mono_start"] = mono_now
+                    state["bg_hold_mono_until"] = mono_now
+                    if cur_boot is not None:
+                        state["bg_hold_boot_id"] = cur_boot
+                    dirty = True
+                else:
+                    hold_until = f_until
+            if mono_now < hold_until:
+                if dirty:
+                    _write_json(state_path, state)
+                rem_min = max(0, int((hold_until - mono_now + 59) // 60))
+                held_still = int(state.get("hb_still", 0) or 0)
+                return (f"heartbeat-still: held (active task {active_task}, {rem_min}m left of {limit_min}m; "
+                        f"still {held_still} of {MAX_HEARTBEAT_STILLS})")
         state["hb_still"] = int(state.get("hb_still", 0) or 0) + 1
         if state["hb_still"] < MAX_HEARTBEAT_STILLS:
             _write_json(state_path, state)
@@ -1239,7 +1439,7 @@ def main(argv: list[str]) -> int:
                           opts.get("cron_id", ""), opts.get("handover"), opts.get("generation"), opts.get("scope")))
             return 0
         if argv[0] == "end":
-            print(end(root, opts.get("session", ""), opts.get("reason", "")))
+            print(end(root, opts.get("session", ""), opts.get("reason", ""), opts.get("run_id")))
             return 0
         if argv[0] == "hook-error" and set(opts) <= {"session", "ack"}:
             line = hook_error(root, opts.get("session"), opts.get("ack"))
@@ -1247,7 +1447,16 @@ def main(argv: list[str]) -> int:
                 print(line)
             return 0
         if argv[0] == "heartbeat-still":
-            print(heartbeat_still(root, opts.get("session", "")))
+            extra_keys = set(opts) - {"session", "active_task", "max_hold_minutes"}
+            if extra_keys:
+                raise GuardError(f"heartbeat-still does not accept option(s): {', '.join(sorted(extra_keys))}")
+            max_hold = None
+            if "max_hold_minutes" in opts:
+                raw_hold = opts["max_hold_minutes"]
+                if not raw_hold.isdigit() or int(raw_hold) < 1:
+                    raise GuardError(f"--max-hold-minutes must be a positive integer >= 1, got {raw_hold!r}")
+                max_hold = int(raw_hold)
+            print(heartbeat_still(root, opts.get("session", ""), opts.get("active_task"), max_hold_minutes=max_hold))
             return 0
         if argv[0] == "mint-generation" and not opts:
             print(mint_generation())

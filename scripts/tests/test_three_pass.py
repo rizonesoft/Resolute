@@ -629,6 +629,22 @@ class Chain(ThreePass):
         time.sleep(0.5)
         self.assertFalse(marker.exists(), "the reviewer ran although its group was not recorded")
 
+    def test_the_lock_is_renewed_for_the_fallback(self):
+        # The first reviewer used up its time and its group stands in the lock: neither may speak for the second one.
+        module = self.module()
+        lock = Path(self._tmp.name) / "held.lock"
+        first = f"{os.getpid()} {time.time() - 1:.0f} token 999999:1"
+        lock.write_text(first, encoding="ascii")
+        with unittest.mock.patch.dict(module._HELD, {"path": lock, "owned": first}):
+            module.renew_section_lock(120)
+            pid, expiry, token = lock.read_text(encoding="ascii").split()
+            self.assertEqual((pid, token), (str(os.getpid()), "token"))
+            self.assertGreater(float(expiry), time.time() + 120)
+            self.assertFalse(module._lock_free(lock), "a second launch could take the lock while the fallback reads")
+            module.release_section(lock, module._HELD["owned"])
+        self.assertFalse(lock.exists())
+        module.renew_section_lock(120)  # a pass that holds no lock renews none
+
     @unittest.skipUnless(os.name == "nt", "the kill-on-close job is Windows only")
     def test_a_dispatcher_killed_on_windows_takes_its_reviewer_down_and_frees_the_lock(self):
         # taskkill /F is TerminateProcess: no finally runs, so the job's kill-on-close limit must end the reviewer.
@@ -920,6 +936,29 @@ class SectionPin(ThreePass):
         # A working-tree pin that no longer loads, or has switched policy, does not stop the section either.
         (self.repo / ".conclave/reviewers.toml").write_text("not toml [", encoding="utf-8")
         self.ok("completion", built)
+
+    def test_a_section_whose_pin_has_no_fallback_borrows_the_working_tree_s(self):
+        self.ok("plan", self.base)
+        built = self.commit("fallback added", {
+            ".conclave/reviewers.toml": PIN + '\n[fallback]\ncli = "agy"\nmodel = "gemini-4-neon-high"\n',
+            "src/app/a.py": "x = 1\n"})
+        result, summary = self.dispatch("--kind", "round", "--writer", "claude", "--prompt", str(self.prompt),
+                                        "--candidate", built, "--record", str(self.record),
+                                        codex="fail", agy="say", say=reply("round", LENSES["round"]))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((summary["reviewer"], summary["model"]), ("fallback", "gemini-4-neon-high"))
+        (entry,) = self.findings()["rounds"]
+        self.assertEqual([s["reviewer"] for s in entry["skipped"]], ["sol"])
+
+    def test_a_fallback_that_cannot_run_the_section_s_own_efforts_is_not_borrowed(self):
+        module = self.module()
+        entry, held = {"cli": "agy", "model": "gemini-4-neon-high"}, {"schedule": {"plan": {"effort": "medium"}}}
+        with unittest.mock.patch.object(module, "load_pin", return_value={"fallback": entry}):
+            with unittest.mock.patch.object(module.review_pin, "check_fallback_efforts") as check:
+                self.assertEqual(module.with_fallback(held, "pin"), {**held, "fallback": entry})
+                check.assert_called_once_with(entry, held["schedule"])
+            with unittest.mock.patch.object(module.review_pin, "check_fallback_efforts", side_effect=module.Refused("no")):
+                self.assertEqual(module.with_fallback(held, "pin"), held)
 
     def test_a_plan_review_runs_under_the_pin_at_its_own_candidate(self):
         moved = self.commit("new route", {".conclave/reviewers.toml": PIN.replace("gpt-6.1-sol", "gpt-9-other")})
@@ -1566,13 +1605,15 @@ class ResolutionGuard(ThreePass):
             line = "- Implemented: fixed " + " ".join(["deadbeef"] * 12) + " at src/app/a.py:1; unittest -> 1 passed"
             self.assertFalse(module._has_resolution_entry([line]))
         self.assertEqual(len(calls), 1, f"expected 1 deduplicated git lookup, got {len(calls)}")
+        # The limits below are this process's own time, and four times what an idle machine needs: a busy one ran 0.70 s
+        # against 0.45 s on the clock (2026-12-25), while a quadratic scan takes many times the limit.
         # Linear-time reference definition collection (no quadratic rescan across adjacent definitions).
         many = [f"[r{k}]: /commit/{k}" for k in range(2000)]
-        t0 = time.monotonic()
+        t0 = time.process_time()
         defs = module._collect_ref_defs(many)
-        elapsed = time.monotonic() - t0
+        elapsed = time.process_time() - t0
         self.assertEqual(len(defs), 2000)
-        self.assertLess(elapsed, 0.25, f"_collect_ref_defs took {elapsed:.3f}s on 2000 consecutive definitions")
+        self.assertLess(elapsed, 1.0, f"_collect_ref_defs took {elapsed:.3f}s on 2000 consecutive definitions")
         # Iterative reference check must not hit RecursionError on a long reference list.
         with unittest.mock.patch.object(module, "ROOT", self.repo):
             long_refs = f"- Implemented: {repaired[:8]} " + " ".join(["HEAD"] * 1050)
@@ -1581,32 +1622,32 @@ class ResolutionGuard(ThreePass):
             self.assertIsInstance(module._has_resolution_entry([nested_qual]), bool)
         # Linear-time bracket scanning on deeply nested literal brackets (fails quadratic copy regression).
         small_brackets = "[" * 16000 + "x" + "]" * 16000
-        t0 = time.monotonic()
+        t0 = time.process_time()
         self.assertEqual(module._unwrap_markdown_links(small_brackets, set()), small_brackets)
-        t_small = time.monotonic() - t0
+        t_small = time.process_time() - t0
         nested_brackets = "[" * 128000 + "x" + "]" * 128000
-        t0 = time.monotonic()
+        t0 = time.process_time()
         self.assertEqual(module._unwrap_markdown_links(nested_brackets, set()), nested_brackets)
-        t_large = time.monotonic() - t0
-        self.assertLess(t_large, 0.45, f"_unwrap_markdown_links took {t_large:.3f}s on 128k nested brackets")
+        t_large = time.process_time() - t0
+        self.assertLess(t_large, 1.8, f"_unwrap_markdown_links took {t_large:.3f}s on 128k nested brackets")
         self.assertLess(
             t_large,
-            max(t_small * 16, 0.25),
+            max(t_small * 16, 1.0),
             f"_unwrap_markdown_links scaled super-linearly: 16k={t_small:.4f}s, 128k={t_large:.4f}s",
         )
         # Linear-time www. prefix detection on repeated embedded "www." tokens (fails quadratic slice regression).
         www_repeat = "x" + ("www." * 16000)
-        t0 = time.monotonic()
+        t0 = time.process_time()
         self.assertEqual(module._split_plain_revspecs(www_repeat), [www_repeat])
-        t_www = time.monotonic() - t0
-        self.assertLess(t_www, 0.10, f"_split_plain_revspecs took {t_www:.3f}s on 16k repeated www. tokens")
+        t_www = time.process_time() - t0
+        self.assertLess(t_www, 0.4, f"_split_plain_revspecs took {t_www:.3f}s on 16k repeated www. tokens")
         # Linear-time opener deactivation when unmatched "[" or "![" precede repeated links.
         for prefix in ("[", "!["):
             many_links = (prefix * 8000) + ("[x](d)" * 8000)
-            t0 = time.monotonic()
+            t0 = time.process_time()
             self.assertEqual(module._unwrap_markdown_links(many_links, set()), (prefix * 8000) + ("x" * 8000))
-            t_links = time.monotonic() - t0
-            self.assertLess(t_links, 0.25, f"_unwrap_markdown_links took {t_links:.3f}s on 8k {prefix}+links")
+            t_links = time.process_time() - t0
+            self.assertLess(t_links, 1.0, f"_unwrap_markdown_links took {t_links:.3f}s on 8k {prefix}+links")
 
     def test_reconciliation_accepts_filed_and_writer_note_including_stamp_exemption(self):
         cases = (
@@ -2405,9 +2446,9 @@ class LedgerRecurrenceAndRedesign(ThreePass):
             "class-a",
         )
         # Gap 12 (Reconciliation 11/12): _split_code_span_list must stay O(n) on comma-heavy spans (fails quadratic).
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         self.assertEqual(len(m._split_code_span_list("," * 80000)), 1)
-        self.assertLess(time.perf_counter() - t0, 0.25, "_split_code_span_list regressed to quadratic scanning")
+        self.assertLess(time.process_time() - t0, 1.0, "_split_code_span_list regressed to quadratic scanning")
         self.assertEqual(
             m._parse_item_citations({"lines": ["Both `Dockerfile:12, .github/workflows/tests.yml:1` fail."]}),
             ([("Dockerfile", 12), (".github/workflows/tests.yml", 1)], False),
@@ -2582,6 +2623,7 @@ class LedgerRecurrenceAndRedesign(ThreePass):
         self.assertEqual(ok_ledger["classes"]["spaced-class"]["state"], "open")
         self.assertNotIn("reworded-slug", ok_ledger["classes"])
         # With subprocess.run raising OSError, the ledger preserves the exact reported slug.
+        shutil.rmtree(self.repo / ".git/conclave-blame")  # what git answered above is kept, and needs no git
         with unittest.mock.patch.object(m.subprocess, "run", side_effect=OSError("git unavailable")):
             err_ledger = m.ledger_from_findings(found_err, ["P1", "P2"], repo_root=self.repo)
         self.assertIn("reworded-slug", err_ledger["classes"])
@@ -2658,6 +2700,45 @@ class LedgerRecurrenceAndRedesign(ThreePass):
             )
             self.assertEqual(due_ok, [], f"must accept: {accepted_mech}")
             self.assertIn("alpha-bug", redesigned_ok)
+
+
+class KeptBlameTests(ThreePass):
+    """git is asked once for the blame of a path at a commit: the answer never changes (2026-12-25)."""
+
+    def asked(self, m, *look):
+        with unittest.mock.patch.object(m, "_ask_blame", wraps=m._ask_blame) as ask:
+            return m._blame_file_lines(*look), ask.call_count
+
+    def test_a_blame_is_asked_once_and_never_where_it_could_be_another(self):
+        m = self.module()
+        candidate = self.git("rev-parse", "HEAD")
+        name = self.git("ls-files").splitlines()[0]
+        first, asked = self.asked(m, self.repo, candidate, name)
+        self.assertTrue(first)
+        self.assertEqual((asked, set(first.values())), (1, {self.git("log", "-1", "--format=%H", "--", name)}))
+        self.assertEqual(self.asked(m, self.repo, candidate, name), (first, 0))
+        (self.repo / "own.txt").write_text("one line\n", encoding="utf-8")
+        self.git("add", "own.txt")
+        self.git("commit", "-q", "-m", "a line")
+        (self.repo / "own.txt").write_text("one line, changed\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "the line changed")
+        changed = self.git("rev-parse", "HEAD")
+        (self.repo / ".git/ignored").write_text(changed + "\n", encoding="utf-8")
+        self.git("config", "blame.ignoreRevsFile", ".git/ignored")  # a person's own blame settings change no answer
+        self.assertEqual(m._blame_file_lines(self.repo, changed, "own.txt"), {1: changed})
+        tree = self.repo.parent / "tree"
+        self.git("worktree", "add", "-q", "--detach", str(tree))
+        self.assertEqual(self.asked(m, tree, candidate, name), (first, 0))  # a worktree shares the answers
+        self.git("worktree", "remove", "--force", str(tree))
+        self.assertEqual(self.asked(m, self.repo, "HEAD", name)[1], 1)  # a name moves on
+        kept = m._kept_blame(self.repo, candidate, name)
+        kept.write_text("{", encoding="utf-8")
+        self.assertEqual(self.asked(m, self.repo, candidate, name), (first, 1))
+        with unittest.mock.patch.object(Path, "mkdir", side_effect=PermissionError):  # a read-only sandbox
+            kept.unlink()
+            self.assertEqual(self.asked(m, self.repo, candidate, name), (first, 1))
+        (self.repo / ".git/shallow").write_text("", encoding="utf-8")
+        self.assertIsNone(m._kept_blame(self.repo, candidate, name))
 
 
 class ThreatModelDispatchTests(ThreePass):
@@ -2920,10 +3001,10 @@ class PlanSelfCheckTests(ThreePass):
         ]
         for label, payload in adversarial:
             with self.subTest(payload=label):
-                t0 = time.perf_counter()
+                t0 = time.process_time()
                 out = rd._visible_markdown_text(payload)
-                elapsed = time.perf_counter() - t0
-                self.assertLess(elapsed, 0.5, f"{label} took {elapsed:.3f}s")
+                elapsed = time.process_time() - t0
+                self.assertLess(elapsed, 2.0, f"{label} took {elapsed:.3f}s")
                 if label == "nested_links_4k":
                     self.assertEqual(out, "TODO")
 
@@ -3310,9 +3391,9 @@ class FiledBecauseResolutionTests(ThreePass):
         spec = importlib.util.spec_from_file_location("rd_filed_lin", self.repo / "scripts/review-dispatch.py")
         rd = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(rd)
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         self.assertFalse(rd._filed_line_has_because("- Filed: D00 T01 §2 " + ("[" * 16000)))
-        self.assertLess(time.perf_counter() - t0, 0.5)
+        self.assertLess(time.process_time() - t0, 2.0)
 
 
 class ImplementedEvidenceTests(ThreePass):

@@ -1036,6 +1036,39 @@ class CommandLine(unittest.TestCase):
                 self.assertIn("audit_rate needs a finite number from 0 to 1", done.stderr)
 
 
+class Fallback(Cases):
+    SOUND = '\n[fallback]\ncli = "agy"\nmodel = "gemini-4-neon-high"\n'
+
+    def test_a_sound_fallback_loads_without_faults(self):
+        for base in (HEAD, ROTATION, THREE_PASS):
+            text = base + self.SOUND
+            self.assertEqual(load(text)["fallback"], {"cli": "agy", "model": "gemini-4-neon-high"})
+            self.assertEqual(review_pin.faults(data=text.encode("utf-8")), [])
+
+    def test_a_bad_cli_or_model_refuses_and_faults_reports_it(self):
+        for old, new, needle in (('cli = "agy"', 'cli = "bash"', "reviewer 'fallback' needs cli"),
+                                 ('"gemini-4-neon-high"', "123", "reviewer 'fallback' has a malformed model")):
+            with self.subTest(needle=needle):
+                text = HEAD + self.SOUND.replace(old, new)
+                self.refuses(text, needle)
+                (found,) = review_pin.faults(data=text.encode("utf-8"))
+                self.assertIn(needle, found)
+
+    def test_a_fallback_that_cannot_run_the_scheduled_efforts_refuses(self):
+        # The stamp holds every pass to the scheduled effort, so such a stand-in's review could never close a section.
+        orchestrator = THREE_PASS + self.SOUND.replace("gemini-4-neon-high", "gemini-pro-orchestrator")
+        self.refuses(orchestrator, "reviewer 'fallback'", "manages its own effort")
+        self.assertIn("manages its own effort", " ".join(review_pin.faults(data=orchestrator.encode("utf-8"))))
+        # A schedule at `max` (a Claude reviewer takes it) with a Codex stand-in that does not.
+        claude = THREE_PASS.replace('cli = "codex"\nmodel = "gpt-6.2-astra"', 'cli = "claude"\nmodel = "claude-opus-5-5"') \
+            .replace('claude = ["astra"]', 'codex = ["astra"]') \
+            .replace('[schedule.completion]\neffort = "medium"', '[schedule.completion]\neffort = "max"')
+        load(claude)
+        codex = claude + '\n[fallback]\ncli = "codex"\nmodel = "gpt-6.2-astra"\n'
+        self.refuses(codex, "[fallback]", "max")
+        self.assertIn("max", " ".join(review_pin.faults(data=codex.encode("utf-8"))))
+
+
 class SameFamily(Cases):
     """`same_family = ["codex"]`: Codex may review a Codex runner's work; no other writer may opt in."""
     CODEX = THREE_PASS.replace("schema_version = 1\n", 'schema_version = 1\nsame_family = ["codex"]\n', 1) \

@@ -3,10 +3,10 @@
 The one design check a `Surface: yes` section gets before its review (`process-todo-section`, Step 6). Copy this into a new empty folder under the scratch folder, with each Fidelity file as `fidelity-<n>-<name>` and each rendered PNG as `render-<n>-<name>` (numbered, so two files with one name never overwrite each other), fill in the placeholders with those names, delete the lines that do not apply, and run it once from that folder:
 
 ```text
-claude -p --model claude-opus-5-5 --effort medium --restricted --strict-mcp-config --tools Read < design-check-prompt.md
+claude -p --model opus --effort medium --restricted --strict-mcp-config --tools Read < design-check-prompt.md
 ```
 
-In PowerShell: `Get-Content -Raw design-check-prompt.md | claude -p --model claude-opus-5-5 --effort medium --restricted --strict-mcp-config --tools Read`. The prompt goes in on standard input because `--tools` takes the words after it. `--restricted` confines the file tools to the working folder and ignores the user's settings (a permission bypass included), and the folder holds nothing else, so the session sees the surface and its design source, never the code or the writer's notes. In an unattended run whose stored sign-in has lapsed, set `CLAUDE_CODE_OAUTH_TOKEN` from the long-lived token (`claude setup-token`) without printing it. The check runs once whoever the writer is, and it is part of the build, not a review pass: the pin's passes, `design` included, run after it as they do.
+In PowerShell: `Get-Content -Raw design-check-prompt.md | claude -p --model opus --effort medium --restricted --strict-mcp-config --tools Read`. The prompt goes in on standard input because `--tools` takes the words after it. `--restricted` confines the file tools to the working folder and ignores the user's settings (a permission bypass included), and the folder holds nothing else, so the session sees the surface and its design source, never the code or the writer's notes. In an unattended run whose stored sign-in has lapsed, set `CLAUDE_CODE_OAUTH_TOKEN` from the long-lived token (`claude setup-token`) without printing it. The check runs once whoever the writer is, and it is part of the build, not a review pass: the pin's passes, `design` included, run after it as they do.
 
 ---
 

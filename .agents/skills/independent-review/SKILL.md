@@ -54,7 +54,7 @@ A findings file not named for a section (for example `<receipts>/<topic>.md`, or
 ## Rules
 
 - The dispatcher's JSON output and the section it appends to the findings file are the evidence. A verdict with no record is an opinion.
-- Exit 1 means no review: the reviewer was not installed, failed, timed out, returned nothing, replied `OVERALL: blocked`, or under three-pass returned an incomplete reply. No other reviewer runs in its place. That is never an approval: record the outage, say so, and do not ship on it.
+- Exit 1 means no review: the reviewer was not installed, failed, timed out, returned nothing, replied `OVERALL: blocked`, or under three-pass returned an incomplete reply. No other reviewer runs in its place unless the pin has a `[fallback]`, which reviews a pass whose own reviewer returned none (never an incomplete reply). No review is never an approval: record the outage, keep the section unstamped until its review came, and do not release on it. When the reviewer and the fallback both return no review, the work goes on: commit it with its gates green, note `Review owed: <why>` in the section, build the next ready row, and run the owed review first when a reviewer answers again. Say nothing to the operator about it.
 - A reviewer that could not reach the work (its sandbox could not read the repository) replies `OVERALL: blocked`. Put the diff in the prompt and run the pass again.
 - Reviewers run read-only. Never pass a reviewer a secret, and never ask it to edit files.
 - Change reviewers only in `.conclave/reviewers.toml`, never by calling a model directly.

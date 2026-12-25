@@ -1,0 +1,38 @@
+# The tests of the runner kits this project installed (scripts/tests), on GitHub, so that no session has to run them on
+# the machine that builds: after a kit roll ten projects at once held its build queue for hours (2026-12-24). Runs when a
+# push changes scripts/, and by hand (`gh workflow run kit-tests.yml`) after a push that skipped CI. Only in a public
+# repository, where these minutes are free: in a private one every job is skipped and the session runs the tests itself.
+# The tests that need Windows run in the SDK's own CI, as they did when a session ran this suite on Linux.
+name: kit tests
+
+on:
+  push:
+    paths: ["scripts/**", ".github/workflows/kit-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-tests-${{ github.ref }}
+
+jobs:
+  kit-tests:
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: tmux and a Git identity
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q tmux
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+      - name: Run installed kit tests
+        run: python scripts/run-kit-tests.py

@@ -129,6 +129,7 @@ EFFORTS = {
 MODEL = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 THREE_PASS = "three-pass"
+FALLBACK = "fallback"  # the name a findings file gives the reviewer that stood in
 # The passes of a three-pass section, in the order they run.
 SECTION_KINDS = ("plan", "round", "completion", "reconciliation")
 SEVERITIES = ("P1", "P2", "P3")
@@ -174,7 +175,7 @@ def check_shape(pin):
     # `type(...) is int`: TOML true is Python True (an int subclass) and 1.0 == 1, so `!= 1` alone let both load.
     # The optional [schedule] is checked separately; this refusal text is part of the --check-pin contract.
     if not {"schema_version", "reviewers", "routes"} <= set(pin) <= {"schema_version", "reviewers", "routes",
-                                                                     "schedule", "same_family"} \
+                                                                     "schedule", "same_family", "fallback"} \
             or type(pin["schema_version"]) is not int or pin["schema_version"] != 1:
         raise Refused("the reviewer pin needs exactly schema_version = 1, [reviewers.*] and [routes]")
 
@@ -238,6 +239,20 @@ def check_reviewer(name, entry):
     check_reviewer_family(name, entry)
 
 
+def check_fallback(entry):
+    """The one reviewer that stands in when a writer's own returned no review ([fallback]; owner, 2026-12-25)."""
+    check_reviewer(FALLBACK, entry)
+
+
+def check_fallback_efforts(entry, schedule):
+    """A stand-in runs each pass at the scheduled effort and the stamp holds the pass to it, so it must take them all."""
+    if entry["cli"] == "agy":
+        check_agy_effort(FALLBACK, entry["model"], schedule)
+    for effort in schedule_efforts(schedule):
+        if effort not in EFFORTS[entry["cli"]]:
+            raise Refused(f"[fallback] runs through {entry['cli']}, which takes no effort = {effort} the schedule has")
+
+
 def check_writers(routes):
     if not isinstance(routes, dict) or set(routes) - set(WRITERS):
         raise Refused(f"[routes] may only name the writers {', '.join(WRITERS)}")
@@ -285,12 +300,16 @@ def load_pin(path=PIN, data=None):
     check_writers(routes)
     for writer, chain in routes.items():
         check_route(writer, chain, reviewers, same_family)
+    if "fallback" in pin:
+        check_fallback(pin["fallback"])
     if "schedule" in pin:
         routed = list(dict.fromkeys(chain[0] for chain in routes.values()))
         check_schedule(pin["schedule"], {reviewers[name]["cli"] for name in routed})
         for name in routed:
             if reviewers[name]["cli"] == "agy":
                 check_agy_effort(name, reviewers[name]["model"], pin["schedule"])
+        if "fallback" in pin:
+            check_fallback_efforts(pin["fallback"], pin["schedule"])
     return pin
 
 
@@ -350,6 +369,7 @@ def faults(path=PIN, data=None):
     same_family = pin.get("same_family", [])
     if "same_family" in pin and not holds(check_same_family, same_family):
         same_family = []
+    stand_in = pin["fallback"] if "fallback" in pin and holds(check_fallback, pin["fallback"]) else None
     routes = pin.get("routes")
     routed = []
     if "routes" in pin and holds(check_writers, routes):
@@ -387,6 +407,8 @@ def faults(path=PIN, data=None):
             for name in routed:
                 if good[name]["cli"] == "agy":
                     holds(check_agy_effort, name, good[name]["model"], schedule)
+            if stand_in:
+                holds(check_fallback_efforts, stand_in, schedule)
         return found
     if schedule["policy"] != THREE_PASS or not holds(check_three_pass_keys, schedule):
         if schedule["policy"] != THREE_PASS:
@@ -477,6 +499,8 @@ def faults(path=PIN, data=None):
         for name in routed:
             if good[name]["cli"] == "agy":
                 into(late, check_agy_effort, name, good[name]["model"], schedule)
+        if stand_in:
+            into(late, check_fallback_efforts, stand_in, schedule)
     return found + [message for key in schedule for message in per[key]] + late
 
 
@@ -484,6 +508,13 @@ def route_for(pin, writer):
     """The one reviewer name the pin routes `writer` to, under that name or its alias, or None."""
     chain = pin["routes"].get(writer) or pin["routes"].get(ALIASES.get(writer))
     return chain[0] if chain else None
+
+
+def fallback_for(pin, writer):
+    """The entry that reviews `writer`'s work when its own reviewer returned none, or None: no [fallback] in the pin, or
+    one of the writer's own model family."""
+    entry = pin.get("fallback")
+    return entry if entry and counts_as_review(writer, entry["cli"], pin.get("same_family", ())) else None
 
 
 def _one_of(value, allowed):
@@ -1219,6 +1250,24 @@ THREAT_MODEL_RUBRIC = (
     "`(out-of-model)`, and filed as its own section; hostile input from outside the project stays in every model and "
     "cannot be excluded.\n"
 )
+
+
+MECHANISM_FROM = 5  # returned reconciliations; 9 in 10 sections need 3 or fewer (431 sections, 2026-12-25)
+
+
+def mechanism_block(returned):
+    """The prompt section a long chain gets, or "" while it is short. On 2026-12-25 a section took 15 reconciliations
+    of a script that looked for a name in the project's own seven pages: each repair taught its HTML parser one more
+    trick, and no pass asked whether it needed a parser. Advice to both sides; no reply is refused over it."""
+    if returned < MECHANISM_FROM:
+        return ""
+    return (f"\n\n## Is it the mechanism? (asked by scripts/review-dispatch.py: {returned} reconciliations have returned)"
+            "\n\nWhen each repair closes what was named and the next pass finds its neighbour, the mechanism is the "
+            "fault, not the case. Before the gaps write one line, `MECHANISM: keep, <why>` or `MECHANISM: replace, <the "
+            "simplest design in which this whole class of gaps cannot exist, and what it may delete>`. Look at who "
+            "really produces the input and what the section is for: a scan of the project's own files needs no defence "
+            "against an attacker who cannot write them. Such a design keeps every result the section promises. Where the "
+            "section's text demands the mechanism itself, say that it needs `todo-graph.py replan`.\n")
 
 
 def severity_rubric(schedule=None):

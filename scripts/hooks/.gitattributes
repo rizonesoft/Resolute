@@ -1,0 +1,2 @@
+# The hooks are shell and Python scripts: with CRLF endings a commit from WSL or Linux fails before they run.
+* text eol=lf

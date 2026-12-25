@@ -40,6 +40,7 @@ CHANGEME: one paragraph of context: why this section exists, the single coherent
 **Phase:** 0
 **Needs:** none
 **Surface:** no
+**Threat model:** CHANGEME: platforms and interpreter versions; concurrent writers; hostile or special filesystem objects; input origin.
 
 **Build order:**
 
@@ -60,6 +61,7 @@ CHANGEME: one paragraph of context. Surface sections set `**Surface:** yes` and 
 **Phase:** 0
 **Needs:** none
 **Surface:** no
+**Threat model:** CHANGEME: platforms and interpreter versions; concurrent writers; hostile or special filesystem objects; input origin.
 
 **Build order:**
 
